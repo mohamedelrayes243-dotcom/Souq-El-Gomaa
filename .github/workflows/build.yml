@@ -1,47 +1,29 @@
-
-name: Build Souq El Gomaa APK
-
-on:
-  push:
-    branches:
-      - main
-  workflow_dispatch:
-
-permissions:
-  contents: read
-
+name: Build Kotlin APK
+on: [push, workflow_dispatch]
 jobs:
   apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-
     steps:
-      - name: Checkout source
-        uses: actions/checkout@v4
-
-      - name: Setup Java 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.10.2'
-
-      - name: Build Debug APK
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { repository: mohamedelrayes243-dotcom/Sharkia-Shopping, path: site }
+      - name: Icon and slides
         run: |
-          gradle :app:assembleDebug \
-            -Pandroid.useAndroidX=true \
-            --stacktrace \
-            --no-daemon
-
-      - name: Upload APK
-        if: success()
-        uses: actions/upload-artifact@v4
+          mkdir -p app/src/main/res/mipmap-xxxhdpi app/src/main/assets/slides
+          pick() { find . -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' -o -iname '*.gif' \) -ipath "$1" -not -path './app/*' | sort; }
+          ICON=$(pick '*intro*' | head -n 1)
+          [ -z "$ICON" ] && ICON=$(pick '*1797798220752*' | head -n 1)
+          OUT=app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+          if [ -n "$ICON" ]; then convert "$ICON[0]" -resize 512x512 -background white -gravity center -extent 512x512 $OUT; else convert -size 512x512 xc:'#006B4F' $OUT; fi
+          n=1; pick '*prod*' | head -n 4 | while read -r f; do convert "$f[0]" -resize '1280x1280>' app/src/main/assets/slides/prod$n.jpg; n=$((n+1)); done
+          echo "ICON=$ICON"; ls app/src/main/assets/slides
+          sed -i 's/<application /<application android:icon="@mipmap\/ic_launcher" /' app/src/main/AndroidManifest.xml
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.10.2' }
+      - run: gradle :app:assembleDebug -Pandroid.useAndroidX=true -Dorg.gradle.jvmargs=-Xmx3g
+      - uses: actions/upload-artifact@v4
         with:
-          name: Souq-El-Gomaa-APK
+          name: souq-native-apk
           path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 7
