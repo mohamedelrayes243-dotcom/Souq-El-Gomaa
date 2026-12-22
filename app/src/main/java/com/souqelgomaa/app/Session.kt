@@ -34,7 +34,7 @@ object Session {
             }
     }
 
-    fun setRole(value: String) {
+    fun updateRole(value: String) {
         role = when (value.lowercase()) {
             "admin", "merchant", "customer" -> value.lowercase()
             else -> "customer"
