@@ -1,28 +1,30 @@
 
 package com.souqelgomaa.app
 
-import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.ListenerRegistration
 
 object Session {
 
-    var role by androidx.compose.runtime.mutableStateOf("customer")
+    var role by mutableStateOf("customer")
         private set
 
-    private var listener: com.google.firebase.firestore.ListenerRegistration? = null
+    private var listener: ListenerRegistration? = null
 
     fun start() {
+        listener?.remove()
+        listener = null
+
         val user = FirebaseAuth.getInstance().currentUser
 
         if (user == null) {
             role = "customer"
-            listener?.remove()
-            listener = null
             return
         }
-
-        listener?.remove()
 
         listener = FirebaseFirestore.getInstance()
             .collection("users")
