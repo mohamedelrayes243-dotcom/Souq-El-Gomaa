@@ -52,11 +52,11 @@ fun AdminScreen() {
         }
         return
     }
-    val tabs = listOf("الإحصائيات", "الطلبات", "المخزون", "العملاء", "الإشعارات", "➕ منتج")
+    val tabs = listOf("الإحصائيات", "الطلبات", "المخزون", "العملاء", "الإشعارات", "➕ منتج", "الأقسام", "الكوبونات", "الخصومات", "الموافقات", "التقارير")
     var tab by remember { mutableStateOf(0) }
     var data by remember { mutableStateOf(mapOf<String, List<DocumentSnapshot>>()) }
     DisposableEffect(Unit) {
-        val listeners = listOf("orders", "products", "customers").map { name ->
+        val listeners = listOf("orders", "products", "customers", "categories", "coupons", "requests").map { name ->
             db.collection(name).addSnapshotListener { s, _ -> if (s != null) data = data + (name to s.documents) }
         }
         onDispose { listeners.forEach { it.remove() } }
@@ -78,6 +78,64 @@ fun AdminScreen() {
         LazyColumn(contentPadding = PaddingValues(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when (tab) {
                 5 -> item { AddProduct(auth, db) }
+                6 -> {
+                    item {
+                        Field(title, "اسم القسم الجديد") { title = it }
+                        Field(body, "أيقونة (إيموجي)") { body = it }
+                        Big("إضافة القسم") {
+                            if (title.isNotBlank()) db.collection("categories").add(mapOf("name" to title.trim(), "icon" to body.ifBlank { "🛍️" },
+                                "parentId" to "", "order" to 0, "active" to true, "createdAt" to FieldValue.serverTimestamp()))
+                                .addOnSuccessListener { title = ""; body = ""; c.toast("اتضاف") }.addOnFailureListener(::fail)
+                        }
+                    }
+                    items(data["categories"].orEmpty(), key = { it.id }) { Toggle(it, "${it.text("icon")} ${it.text("name")}", ::fail) }
+                }
+                7 -> {
+                    item {
+                        Field(title, "كود الكوبون") { title = it }
+                        Field(body, "نسبة الخصم %") { body = it }
+                        Big("إنشاء الكوبون") {
+                            val v = body.toDoubleOrNull()
+                            if (title.isNotBlank() && v != null && v > 0 && v <= 100)
+                                db.collection("coupons").add(mapOf("code" to title.trim().uppercase(), "type" to "percentage", "value" to v,
+                                    "minOrder" to 0, "maxUses" to 0, "usedCount" to 0, "active" to true, "createdAt" to FieldValue.serverTimestamp()))
+                                    .addOnSuccessListener { title = ""; body = ""; c.toast("اتعمل") }.addOnFailureListener(::fail)
+                            else c.toast("اكتب الكود ونسبة من 1 إلى 100")
+                        }
+                    }
+                    items(data["coupons"].orEmpty(), key = { it.id }) { Toggle(it, "${it.text("code")} — ${it.text("value")}", ::fail) }
+                }
+                8 -> items(products, key = { it.id }) { p ->
+                    var percent by remember { mutableStateOf("") }
+                    Column {
+                        val on = p.getBoolean("discountActive") == true
+                        Text("${p.text("name")} — ${p.text("price")} ج.م" + if (on) " (خصم ${p.text("discountValue")})" else "")
+                        Field(percent, "نسبة الخصم %") { percent = it }
+                        Row {
+                            TextButton({ percent.toDoubleOrNull()?.takeIf { it > 0 && it <= 100 }?.let {
+                                p.reference.update(mapOf("discountActive" to true, "discountType" to "percentage", "discountValue" to it,
+                                    "discountStartAt" to null, "discountEndAt" to null)).addOnFailureListener(::fail)
+                            } }) { Text("تفعيل") }
+                            TextButton({ p.reference.update("discountActive", false).addOnFailureListener(::fail) }) { Text("إيقاف الخصم") }
+                        }
+                    }
+                }
+                9 -> {
+                    val pending = data["requests"].orEmpty().filter { it.text("status") == "pending" }
+                    if (pending.isEmpty()) item { Text("لا توجد طلبات") }
+                    items(pending, key = { it.id }) { Request(it, auth, db) }
+                }
+                10 -> item {
+                    val sold = mutableMapOf<String, Int>()
+                    orders.filter { it.text("status") !in listOf("cancelled", "returned") }.forEach { o ->
+                        (o.get("items") as? List<*>)?.filterIsInstance<Map<*, *>>()?.forEach {
+                            val name = "${it["name"]}"
+                            sold[name] = (sold[name] ?: 0) + ((it["qty"] as? Number)?.toInt() ?: 1)
+                        }
+                    }
+                    Text("الأكثر مبيعًا")
+                    sold.entries.sortedByDescending { it.value }.take(10).forEach { Text("${it.key} × ${it.value}") }
+                }
                 0 -> item {
                     val valid = orders.filter { it.text("status") !in listOf("cancelled", "returned") }
                     listOf("المنتجات" to products.size, "الطلبات" to orders.size, "العملاء" to customers.size,
@@ -139,7 +197,7 @@ fun AdminScreen() {
                     }
                 }
             }
-            item { Big("باقي الإدارة (منتجات، أقسام، كوبونات، تجار، موافقات)") { c.view(SITE + "admin.html") } }
+            item { Big("لوحة الويب (التجار وتعديل المنتجات)") { c.view(SITE + "admin.html") } }
             item { OutlinedButton({ auth.signOut(); ok = false }, Modifier.fillMaxWidth()) { Text("خروج المدير") } }
         }
     }
@@ -208,5 +266,68 @@ private fun AddProduct(auth: FirebaseAuth, db: FirebaseFirestore) {
                 }.addOnFailureListener { busy = false; c.toast("سجل دخول المدير تاني") }
             }
         }) { Text(if (busy) "جاري الحفظ..." else "حفظ المنتج") }
+    }
+}
+
+@Composable
+private fun Toggle(d: DocumentSnapshot, label: String, fail: (Exception) -> Unit) {
+    val on = d.getBoolean("active") == true
+    ListItem(headlineContent = { Text(label) }, trailingContent = {
+        Switch(on, { d.reference.update("active", it).addOnFailureListener { e -> fail(e) } })
+    })
+}
+
+@Composable
+private fun Request(r: DocumentSnapshot, auth: FirebaseAuth, db: FirebaseFirestore) {
+    val c = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    val d = r.get("data") as? Map<*, *> ?: emptyMap<Any, Any>()
+    val type = r.text("type")
+    fun failed(e: Exception) { busy = false; c.toast("تعذر التنفيذ: ${e.message}") }
+    fun commit(ok: Boolean, url: String) {
+        db.runTransaction { tx ->
+            if (tx.get(r.reference).getString("status") == "pending") {
+                val products = db.collection("products")
+                if (ok && type == "add") tx.set(products.document(), mapOf("name" to d["name"], "price" to d["price"],
+                    "stock" to d["stock"], "categoryId" to d["categoryId"], "categoryName" to d["categoryName"],
+                    "description" to d["description"], "image" to url, "imageUrl" to url, "active" to true,
+                    "discountActive" to false, "createdAt" to FieldValue.serverTimestamp()))
+                if (ok && type == "delete") tx.delete(products.document(r.text("productId")))
+                if (ok && type == "discount") tx.update(products.document(r.text("productId")), mapOf("discountActive" to true,
+                    "discountType" to "percentage", "discountValue" to d["discountValue"], "discountStartAt" to null, "discountEndAt" to null))
+                tx.update(r.reference, mapOf("status" to if (ok) "approved" else "rejected",
+                    "decidedAt" to FieldValue.serverTimestamp(), "data.imageData" to ""))
+            }
+            true
+        }.addOnFailureListener { failed(it) }
+    }
+    fun approve() {
+        busy = true
+        val img = d["imageData"]?.toString().orEmpty()
+        if (type != "add" || img.isEmpty()) return commit(true, d["image"]?.toString().orEmpty())
+        auth.currentUser!!.getIdToken(false).addOnSuccessListener { t ->
+            scope.launch {
+                try {
+                    val url = withContext(Dispatchers.IO) {
+                        upload(android.util.Base64.decode(img.substringAfter(","), android.util.Base64.DEFAULT), "image/jpeg", t.token!!)
+                    }
+                    commit(true, url)
+                } catch (e: Exception) { failed(e) }
+            }
+        }.addOnFailureListener { failed(it) }
+    }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp)) {
+            val kind = mapOf("add" to "إضافة منتج", "delete" to "إلغاء منتج", "discount" to "خصم")[type]
+            Text("$kind: ${r.text("productName")}")
+            Text("التاجر: ${r.text("merchantName")}")
+            if (type == "add") Text("السعر: ${d["price"]} | الكمية: ${d["stock"]}")
+            if (type == "discount") Text("الخصم: ${d["discountValue"]}%")
+            Row {
+                TextButton({ approve() }, enabled = !busy) { Text("موافقة") }
+                TextButton({ commit(false, "") }, enabled = !busy) { Text("رفض") }
+            }
+        }
     }
 }
