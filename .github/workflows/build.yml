@@ -7,6 +7,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with: { repository: mohamedelrayes243-dotcom/Sharkia-Shopping, path: site }
+      - run: sudo apt-get update && sudo apt-get install -y imagemagick
       - name: Icon and slides
         run: |
           mkdir -p app/src/main/res/mipmap-xxxhdpi app/src/main/assets/slides
