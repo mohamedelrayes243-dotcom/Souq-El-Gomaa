@@ -15,11 +15,8 @@ import com.google.firebase.firestore.FieldValue
 fun SettingsButton() {
     var show by remember { mutableStateOf(false) }
 
-    IconButton(onClick = { show = true }) {
-        Icon(
-            imageVector = androidx.compose.material.icons.Icons.Filled.Menu,
-            contentDescription = "الإعدادات"
-        )
+    TextButton(onClick = { show = true }) {
+        Text("⚙️")
     }
 
     if (show) {
@@ -171,11 +168,7 @@ fun Notes() {
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(
-                        notes,
-                        key = { it.id }
-                    ) { note ->
-
+                    items(notes, key = { it.id }) { note ->
                         Card(
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -183,9 +176,7 @@ fun Notes() {
                                 modifier = Modifier.padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text(
-                                    note.getString("content") ?: ""
-                                )
+                                Text(note.getString("content") ?: "")
 
                                 TextButton(
                                     onClick = {
