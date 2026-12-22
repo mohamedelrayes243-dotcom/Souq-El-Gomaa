@@ -1,4 +1,3 @@
-
 package com.souqelgomaa.app
 
 import androidx.compose.foundation.layout.*
@@ -9,7 +8,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.platform.LocalContext
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 
@@ -19,7 +17,7 @@ fun SettingsButton() {
 
     IconButton(onClick = { show = true }) {
         Icon(
-            imageVector = androidx.compose.material.icons.Icons.Filled.Settings,
+            imageVector = androidx.compose.material.icons.Icons.Filled.Menu,
             contentDescription = "الإعدادات"
         )
     }
@@ -29,7 +27,9 @@ fun SettingsButton() {
             onDismissRequest = { show = false },
             title = { Text("إعدادات التطبيق") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Text("🐎 سوق الجمعة")
                     Text("متجرك الإلكتروني")
                     Text("الإصدار الأول")
@@ -71,9 +71,18 @@ fun ar(status: String): String {
 @Composable
 fun Notes() {
     val user = auth.currentUser
-    var notes by remember { mutableStateOf(listOf<DocumentSnapshot>()) }
-    var content by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
+
+    var notes by remember {
+        mutableStateOf(listOf<DocumentSnapshot>())
+    }
+
+    var content by remember {
+        mutableStateOf("")
+    }
+
+    var busy by remember {
+        mutableStateOf(false)
+    }
 
     DisposableEffect(user?.uid) {
         if (user == null) {
@@ -85,11 +94,16 @@ fun Notes() {
                 .addSnapshotListener { snapshot, _ ->
                     if (snapshot != null) {
                         notes = snapshot.documents.sortedByDescending {
-                            it.getTimestamp("createdAt")?.toDate()?.time ?: 0L
+                            it.getTimestamp("createdAt")
+                                ?.toDate()
+                                ?.time ?: 0L
                         }
                     }
                 }
-            onDispose { listener.remove() }
+
+            onDispose {
+                listener.remove()
+            }
         }
     }
 
@@ -99,7 +113,10 @@ fun Notes() {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("ملاحظاتي", style = MaterialTheme.typography.headlineSmall)
+        Text(
+            "ملاحظاتي",
+            style = MaterialTheme.typography.headlineSmall
+        )
 
         if (user == null) {
             Text("سجل الدخول أولاً لعرض ملاحظاتك.")
@@ -116,6 +133,7 @@ fun Notes() {
                 onClick = {
                     if (content.isNotBlank() && !busy) {
                         busy = true
+
                         db.collection("notes").add(
                             mapOf(
                                 "userId" to user.uid,
@@ -133,12 +151,17 @@ fun Notes() {
                 modifier = Modifier.fillMaxWidth(),
                 enabled = content.isNotBlank() && !busy
             ) {
-                Text(if (busy) "جاري الحفظ..." else "حفظ الملاحظة")
+                Text(
+                    if (busy) "جاري الحفظ..."
+                    else "حفظ الملاحظة"
+                )
             }
 
             if (notes.isEmpty()) {
                 Box(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
                     contentAlignment = Alignment.Center
                 ) {
                     Text("لا توجد ملاحظات حتى الآن")
@@ -148,13 +171,22 @@ fun Notes() {
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(notes, key = { it.id }) { note ->
-                        Card(modifier = Modifier.fillMaxWidth()) {
+                    items(
+                        notes,
+                        key = { it.id }
+                    ) { note ->
+
+                        Card(
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
                             Column(
                                 modifier = Modifier.padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text(note.getString("content") ?: "")
+                                Text(
+                                    note.getString("content") ?: ""
+                                )
+
                                 TextButton(
                                     onClick = {
                                         db.collection("notes")
