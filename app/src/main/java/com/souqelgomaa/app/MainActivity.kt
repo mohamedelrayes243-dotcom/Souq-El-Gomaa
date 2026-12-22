@@ -250,6 +250,12 @@ fun Header(back: (() -> Unit)?, go: (String) -> Unit, home: Boolean) {
             TextButton({ go("notifications") }) { Text("🔔") }
             TextButton({ go("messages") }) { Text("✉️") }
         }
+        if (home) Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("me" to "👤 حسابي", "favs" to "♡ المفضلة", "cart" to "🛒 السلة").forEach { (r, t) ->
+                OutlinedButton({ go(r) }, shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) { Text(t) }
+            }
+        }
         if (home) Row(Modifier.background(Color(0xFF045A42)).horizontalScroll(rememberScrollState())) {
             listOf("home" to "الرئيسية", "cats" to "كل الأقسام", "all" to "المنتجات", "food" to "المطاعم",
                 "orders" to "طلباتي", "admin" to "الإدارة").forEach { (r, t) ->
@@ -266,10 +272,21 @@ fun Home(open: (String) -> Unit, go: (String) -> Unit) {
     Column {
         OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(10.dp), singleLine = true,
             shape = RoundedCornerShape(16.dp), placeholder = { Text("ابحث عن منتج، ماركة أو قسم...") },
-            leadingIcon = { Icon(Icons.Filled.Search, null) })
+            leadingIcon = { Icon(Icons.Filled.Search, null) },
+            trailingIcon = { val focus = androidx.compose.ui.platform.LocalFocusManager.current; TextButton({ focus.clearFocus() }) { Text("بحث") } })
         Grid(Store.products.filter { p ->
             p.name.contains(q.trim(), true) || Store.categories.any { it.id == p.category && it.name.contains(q.trim()) }
-        }, open, header = { Column { Banner { go("all") }; Updates(go) } }) {
+        }, open, header = { Column {
+            Banner { go("all") }
+            Updates(go)
+            Service("🚚", "توصيل للمنزل", "تسوق من مكانك بسهولة") { go("all") }
+            Service("💬", "خدمة العملاء", "أرقام التواصل") { c.view("https://wa.me/2001008409868") }
+            Text("المنتجات", Modifier.padding(12.dp), fontSize = 22.sp)
+        } }) {
+            var about by remember { mutableStateOf(false) }
+            if (about) AlertDialog(onDismissRequest = { about = false }, title = { Text("عن المتجر") },
+                text = { Text("سوق الجمعة: كل احتياجاتك في مكان واحد مع توصيل للمنزل.") },
+                confirmButton = { TextButton({ about = false }) { Text("إغلاق") } })
             Column(Modifier.fillMaxWidth().padding(top = 12.dp).background(Deep).padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("🚚 توصيل للمنزل", color = Color.White)
@@ -277,6 +294,7 @@ fun Home(open: (String) -> Unit, go: (String) -> Unit) {
                 Big("اتصال: 01008409868") { c.view("tel:01008409868") }
                 Big("واتساب: 01008409868") { c.view("https://wa.me/2001008409868") }
                 Big("اتصال: 0553839105") { c.view("tel:0553839105") }
+                Big("عن المتجر") { about = true }
                 Text("© 2026 Souq El Gomaa — سوق الجمعة", color = Color.White)
             }
         }
@@ -310,10 +328,16 @@ fun Grid(list: List<Product>, open: (String) -> Unit, header: (@Composable () ->
         if (list.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Text("مفيش منتجات هنا", Modifier.padding(30.dp)) }
         items(list, key = { it.id }) { p ->
             Card(Modifier.padding(5.dp).clickable { open(p.id) }) {
-                AsyncImage(p.image, p.name, Modifier.fillMaxWidth().height(150.dp))
+                Box {
+                    AsyncImage(p.image, p.name, Modifier.fillMaxWidth().height(150.dp))
+                    if (p.sale < p.price && p.price > 0)
+                        Badge(Modifier.padding(6.dp)) { Text("خصم ${Math.round((1 - p.sale / p.price) * 100)}%") }
+                }
                 Column(Modifier.padding(8.dp)) {
                     Text(p.name, maxLines = 1)
                     Text("${p.sale} ج.م", color = MaterialTheme.colorScheme.primary)
+                    Text(if (p.sale < p.price) "${p.price} ج.م" else " ",
+                        textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough, fontSize = 12.sp)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton({ Store.fav(p.id) }) {
                             Icon(if (p.id in Store.favs) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "المفضلة")
@@ -537,5 +561,13 @@ fun Updates(go: (String) -> Unit) {
         listOf(Triple("notifications", "🔔 الإشعارات", 0), Triple("messages", "✉️ الرسائل", 0)).forEach { (r, t, _) ->
             Card(Modifier.weight(1f).clickable { go(r) }) { Text("$t (${counts[r] ?: 0} جديد)", Modifier.padding(14.dp)) }
         }
+    }
+}
+
+@Composable
+fun Service(icon: String, title: String, sub: String, onClick: () -> Unit) {
+    Card(Modifier.fillMaxWidth().padding(6.dp).clickable { onClick() }, shape = RoundedCornerShape(18.dp)) {
+        ListItem(leadingContent = { Text(icon, fontSize = 30.sp) }, headlineContent = { Text(title) },
+            supportingContent = { Text(sub) })
     }
 }
