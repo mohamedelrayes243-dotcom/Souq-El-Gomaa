@@ -1,324 +1,140 @@
-
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package com.souqelgomaa.app
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import java.util.Date
 
-private val AdminGreen = Color(0xFF006B4F)
+private const val ADMIN = "yhYwjrlNYQWkO4nFvbBmhHS0E1u1"
+// جلسة منفصلة للمدير عشان حساب العميل يفضل داخل
+private fun staff() = FirebaseApp.getApps(FirebaseApp.getInstance().applicationContext).find { it.name == "staff" }
+    ?: FirebaseApp.initializeApp(FirebaseApp.getInstance().applicationContext, FirebaseApp.getInstance().options, "staff")
 
 @Composable
-fun AdminScreen(
-    onBack: () -> Unit,
-    onOpenManager: (String) -> Unit = {}
-) {
-    val role = Session.role.lowercase()
-    val isAdmin = role == "admin"
-    val isMerchant = role == "merchant"
-
-    var selected by remember { mutableStateOf("الرئيسية") }
-
-    val adminSections = listOf(
-        Triple("المنتجات", "إضافة وتعديل ومراجعة المنتجات", Icons.Default.Inventory),
-        Triple("الأقسام", "إدارة أقسام المتجر", Icons.Default.Category),
-        Triple("الطلبات", "متابعة جميع طلبات المتجر", Icons.Default.ShoppingBag),
-        Triple("التجار", "إدارة حسابات التجار", Icons.Default.Store),
-        Triple("العملاء", "متابعة حسابات العملاء", Icons.Default.People),
-        Triple("العروض والكوبونات", "إدارة الخصومات والعروض", Icons.Default.LocalOffer),
-        Triple("الإشعارات", "إرسال الإشعارات", Icons.Default.Notifications),
-        Triple("الرسائل والدعم", "خدمة العملاء والرسائل", Icons.Default.SupportAgent),
-        Triple("إعدادات المتجر", "إعدادات وتشغيل المتجر", Icons.Default.Settings)
-    )
-
-    val merchantSections = listOf(
-        Triple("منتجاتي", "إضافة وتعديل منتجات متجرك", Icons.Default.Inventory),
-        Triple("طلبات متجري", "متابعة طلبات العملاء", Icons.Default.ShoppingBag),
-        Triple("إشعاراتي", "إشعارات وطلبات متجرك", Icons.Default.Notifications),
-        Triple("رسائل العملاء", "التواصل مع العملاء", Icons.Default.Message),
-        Triple("بيانات المتجر", "عرض بيانات متجرك", Icons.Default.Store)
-    )
-
-    val sections = when {
-        isAdmin -> adminSections
-        isMerchant -> merchantSections
-        else -> emptyList()
-    }
-
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        if (isAdmin) "إدارة المتجر"
-                        else "لوحة التاجر",
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "رجوع"
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = AdminGreen,
-                    titleContentColor = Color.White,
-                    navigationIconContentColor = Color.White
-                )
-            )
-        }
-    ) { padding ->
-
-        if (!isAdmin && !isMerchant) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color(0xFFF4F7F5))
-                    .padding(padding),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Icon(
-                        Icons.Default.Lock,
-                        contentDescription = null,
-                        tint = AdminGreen,
-                        modifier = Modifier.size(48.dp)
-                    )
-                    Text(
-                        "ليس لديك صلاحية الدخول",
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text("هذه الصفحة مخصصة للمدير والتاجر فقط.")
-                    Button(
-                        onClick = onBack,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = AdminGreen
-                        )
-                    ) {
-                        Text("رجوع")
-                    }
+fun AdminScreen() {
+    val c = LocalContext.current
+    val auth = remember { FirebaseAuth.getInstance(staff()) }
+    val db = remember { FirebaseFirestore.getInstance(staff()) }
+    var ok by remember { mutableStateOf(auth.currentUser?.uid == ADMIN) }
+    var email by remember { mutableStateOf("") }
+    var pass by remember { mutableStateOf("") }
+    if (!ok) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("🔐 دخول المدير")
+            Field(email, "البريد الإلكتروني") { email = it }
+            OutlinedTextField(pass, { pass = it }, Modifier.fillMaxWidth(), label = { Text("كلمة المرور") },
+                visualTransformation = PasswordVisualTransformation())
+            Big("دخول") {
+                if (email.isNotBlank() && pass.isNotBlank()) auth.signInWithEmailAndPassword(email.trim(), pass).addOnCompleteListener {
+                    ok = auth.currentUser?.uid == ADMIN
+                    if (!ok) { auth.signOut(); c.toast("الحساب ده مش المدير أو البيانات غلط") }
                 }
             }
-        } else {
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .background(Color(0xFFF4F7F5))
-                    .padding(padding)
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp)
-            ) {
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = AdminGreen
-                    ),
-                    shape = RoundedCornerShape(20.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            if (isAdmin)
-                                "مرحباً بك في لوحة المدير 👋"
-                            else
-                                "مرحباً بك في لوحة التاجر 👋",
-                            color = Color.White,
-                            fontSize = 21.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            "Souq El Gomaa",
-                            color = Color.White.copy(alpha = 0.9f)
-                        )
-                        Text(
-                            if (isAdmin) "صلاحية مدير المتجر"
-                            else "صلاحية إدارة متجرك",
-                            color = Color.White.copy(alpha = 0.8f),
-                            fontSize = 13.sp
-                        )
+        }
+        return
+    }
+    val tabs = listOf("الإحصائيات", "الطلبات", "المخزون", "العملاء", "الإشعارات")
+    var tab by remember { mutableStateOf(0) }
+    var data by remember { mutableStateOf(mapOf<String, List<DocumentSnapshot>>()) }
+    DisposableEffect(Unit) {
+        val listeners = listOf("orders", "products", "customers").map { name ->
+            db.collection(name).addSnapshotListener { s, _ -> if (s != null) data = data + (name to s.documents) }
+        }
+        onDispose { listeners.forEach { it.remove() } }
+    }
+    val orders = data["orders"].orEmpty().sortedByDescending { it.text("code") }
+    val products = data["products"].orEmpty()
+    val customers = data["customers"].orEmpty()
+    var title by remember { mutableStateOf("") }
+    var body by remember { mutableStateOf("") }
+    fun fail(e: Exception) = c.toast("تعذر الحفظ: ${e.message}")
+    fun notice(uid: String, t: String, b: String) = db.collection("notifications").add(mapOf(
+        "userId" to uid, "title" to t, "body" to b, "read" to false, "from" to "admin",
+        "date" to java.text.DateFormat.getDateTimeInstance().format(Date()), "createdAt" to FieldValue.serverTimestamp()))
+
+    Column {
+        Row(Modifier.horizontalScroll(rememberScrollState())) {
+            tabs.forEachIndexed { i, t -> FilterChip(tab == i, { tab = i }, { Text(t) }, Modifier.padding(4.dp)) }
+        }
+        LazyColumn(contentPadding = PaddingValues(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            when (tab) {
+                0 -> item {
+                    val valid = orders.filter { it.text("status") !in listOf("cancelled", "returned") }
+                    listOf("المنتجات" to products.size, "الطلبات" to orders.size, "العملاء" to customers.size,
+                        "طلبات جديدة" to orders.count { it.text("status") == "pending" },
+                        "إجمالي المبيعات (ج.م)" to valid.sumOf { it.num("total") },
+                        "مخزون منخفض" to products.count { it.num("stock") <= 5 }).forEach { (k, v) ->
+                        ListItem(headlineContent = { Text(k) }, trailingContent = { Text("$v") })
                     }
                 }
-
-                Spacer(Modifier.height(20.dp))
-
-                Text(
-                    if (isAdmin) "لوحة تحكم المدير"
-                    else "إدارة متجري",
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold
-                )
-
-                Spacer(Modifier.height(12.dp))
-
-                if (isAdmin) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        StatCard(
-                            "المنتجات",
-                            Store.products.size.toString(),
-                            Modifier.weight(1f)
-                        )
-                        StatCard(
-                            "الأقسام",
-                            Store.categories.size.toString(),
-                            Modifier.weight(1f)
-                        )
-                    }
-
-                    Spacer(Modifier.height(10.dp))
-
-                    StatCard(
-                        "عناصر السلة الحالية",
-                        Store.cart.values.sum().toString(),
-                        Modifier.fillMaxWidth()
-                    )
-                } else {
-                    StatCard(
-                        "منتجات المتجر المحملة",
-                        Store.products.size.toString(),
-                        Modifier.fillMaxWidth()
-                    )
-                }
-
-                Spacer(Modifier.height(22.dp))
-
-                Text(
-                    "الخدمات والإدارة",
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.Bold
-                )
-
-                Spacer(Modifier.height(10.dp))
-
-                sections.forEach { section ->
-                    AdminMenuItem(
-                        title = section.first,
-                        subtitle = section.second,
-                        icon = section.third,
-                        selected = selected == section.first,
-                        onClick = {
-                            selected = section.first
-                            onOpenManager(section.first)
+                1 -> items(orders, key = { it.id }) { o ->
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text("${o.text("code")} — ${o.text("total")} ج.م")
+                            Text("${o.text("name")} | ${o.text("phone")}")
+                            Text("${o.text("city")} - ${o.text("address")}")
+                            Row(Modifier.horizontalScroll(rememberScrollState())) {
+                                listOf("pending" to "جديد", "confirmed" to "تأكيد", "preparing" to "تجهيز",
+                                    "shipped" to "للتوصيل", "delivered" to "تسليم", "cancelled" to "إلغاء").forEach { (st, label) ->
+                                    FilterChip(o.text("status") == st, {
+                                        o.reference.update("status", st).addOnSuccessListener {
+                                            notice(o.text("userId"), "تحديث حالة طلبك", "طلبك ${o.text("code")}: $label")
+                                        }.addOnFailureListener(::fail)
+                                    }, { Text(label) }, Modifier.padding(2.dp))
+                                }
+                            }
                         }
-                    )
+                    }
                 }
-
-                Spacer(Modifier.height(18.dp))
-
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = Color(0xFFFFF3D8)
-                    ),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Text(
-                        "تنبيه: إظهار الأقسام حسب الدور داخل الواجهة لا يغني عن حماية البيانات بصلاحيات Firebase وقواعد Firestore.",
-                        modifier = Modifier.padding(14.dp),
-                        color = Color(0xFF765000),
-                        fontSize = 13.sp
-                    )
+                2 -> items(products, key = { it.id }) { p ->
+                    var stock by remember(p.text("stock")) { mutableStateOf(p.text("stock")) }
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text(p.text("name"))
+                            Field(stock, "الكمية") { stock = it }
+                            Row {
+                                TextButton({ stock.toIntOrNull()?.let { n ->
+                                    p.reference.update("stock", n).addOnSuccessListener { c.toast("اتحفظ") }.addOnFailureListener(::fail)
+                                } }) { Text("حفظ") }
+                                val active = p.getBoolean("active") == true
+                                TextButton({ p.reference.update("active", !active).addOnFailureListener(::fail) }) {
+                                    Text(if (active) "إخفاء المنتج" else "إظهار المنتج")
+                                }
+                            }
+                        }
+                    }
+                }
+                3 -> items(customers, key = { it.id }) { u ->
+                    ListItem(headlineContent = { Text(u.text("name")) },
+                        supportingContent = { Text("${u.text("email")} ${u.text("phone")}") })
+                }
+                4 -> item {
+                    Field(title, "العنوان") { title = it }
+                    Field(body, "نص الإشعار") { body = it }
+                    Big("إرسال لكل العملاء") {
+                        if (title.isNotBlank() && body.isNotBlank()) {
+                            customers.forEach { notice(it.id, title, body).addOnFailureListener(::fail) }
+                            c.toast("اتبعت لـ ${customers.size} عميل"); title = ""; body = ""
+                        }
+                    }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun StatCard(
-    title: String,
-    value: String,
-    modifier: Modifier = Modifier
-) {
-    Card(
-        modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = Color.White
-        )
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            Text(title, color = Color.Gray, fontSize = 13.sp)
-            Text(
-                value,
-                color = AdminGreen,
-                fontSize = 25.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-    }
-}
-
-@Composable
-private fun AdminMenuItem(
-    title: String,
-    subtitle: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 5.dp)
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(15.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (selected)
-                Color(0xFFE2F2EB)
-            else
-                Color.White
-        )
-    ) {
-        Row(
-            Modifier.padding(15.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = AdminGreen,
-                modifier = Modifier.size(28.dp)
-            )
-
-            Spacer(Modifier.width(13.dp))
-
-            Column(Modifier.weight(1f)) {
-                Text(title, fontWeight = FontWeight.Bold)
-                Text(
-                    subtitle,
-                    color = Color.Gray,
-                    fontSize = 12.sp
-                )
-            }
-
-            Icon(
-                Icons.Default.ChevronLeft,
-                contentDescription = null,
-                tint = Color.Gray
-            )
+            item { Big("باقي الإدارة (منتجات، أقسام، كوبونات، تجار، موافقات)") { c.view(SITE + "admin.html") } }
+            item { OutlinedButton({ auth.signOut(); ok = false }, Modifier.fillMaxWidth()) { Text("خروج المدير") } }
         }
     }
 }
