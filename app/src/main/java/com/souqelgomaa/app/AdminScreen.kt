@@ -1,147 +1,150 @@
+
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package com.souqelgomaa.app
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private val AdminGreen = Color(0xFF006B4F)
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminScreen(
     onBack: () -> Unit,
-    onOpenManager: (String) -> Unit = {}
+    onOpenManager: (String) -> Unit
 ) {
-    var selected by remember { mutableStateOf("الرئيسية") }
-
-    val sections = listOf(
-        Triple("المنتجات", "إضافة وتعديل ومراجعة المنتجات", Icons.Default.List),
-        Triple("الأقسام", "تنظيم أقسام المتجر", Icons.Default.Home),
-        Triple("الطلبات", "متابعة الطلبات وحالاتها", Icons.Default.ShoppingCart),
-        Triple("التجار", "إدارة حسابات التجار", Icons.Default.Storefront),
-        Triple("العملاء", "متابعة حسابات العملاء", Icons.Default.Person),
-        Triple("العروض والكوبونات", "إدارة الخصومات والعروض", Icons.Default.Star),
-        Triple("الإشعارات", "إرسال ومتابعة الإشعارات", Icons.Default.Notifications),
-        Triple("الرسائل والدعم", "خدمة العملاء والرسائل", Icons.Default.Email),
-        Triple("إعدادات المتجر", "إعدادات وتشغيل المتجر", Icons.Default.Settings)
+    val items = listOf(
+        Triple("📦", "المنتجات", "products"),
+        Triple("🗂️", "الأقسام", "categories"),
+        Triple("🛒", "الطلبات", "orders"),
+        Triple("👥", "العملاء", "customers"),
+        Triple("🏪", "المتاجر", "stores"),
+        Triple("🏷️", "العروض والكوبونات", "offers"),
+        Triple("💬", "الدعم الفني", "support"),
+        Triple("⚙️", "الإعدادات", "settings")
     )
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = {
-                    Text("إدارة سوق الجمعة", fontWeight = FontWeight.Bold)
-                },
+                title = { Text("لوحة تحكم الإدارة") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = AdminGreen,
-                    titleContentColor = Color.White,
-                    navigationIconContentColor = Color.White
-                )
+                    Text(
+                        "←",
+                        modifier = Modifier
+                            .clickable { onBack() }
+                            .padding(horizontal = 16.dp),
+                        fontSize = 26.sp,
+                        color = AdminGreen
+                    )
+                }
             )
         }
     ) { padding ->
-        Column(
-            Modifier
+        LazyColumn(
+            modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xFFF4F7F5))
+                .background(Color(0xFFF5F7F6))
                 .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = AdminGreen),
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(Modifier.padding(20.dp)) {
-                    Text(
-                        "مرحباً بك في لوحة الإدارة 👋",
-                        color = Color.White,
-                        fontSize = 21.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        "Souq El Gomaa",
-                        color = Color.White.copy(alpha = 0.85f),
-                        modifier = Modifier.padding(top = 6.dp)
-                    )
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = AdminGreen
+                    ),
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(20.dp)) {
+                        Text(
+                            "مرحباً بك في الإدارة",
+                            color = Color.White,
+                            fontSize = 21.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "إدارة متجر سوق الجمعة",
+                            color = Color.White
+                        )
+                    }
                 }
             }
 
-            Spacer(Modifier.height(18.dp))
-
-            Text("لوحة التحكم", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-
-            Spacer(Modifier.height(12.dp))
-
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                StatCard("المنتجات", Store.products.size.toString(), Modifier.weight(1f))
-                StatCard("الأقسام", Store.categories.size.toString(), Modifier.weight(1f))
-            }
-
-            Spacer(Modifier.height(10.dp))
-
-            StatCard(
-                "عناصر السلة الحالية",
-                Store.cart.values.sum().toString(),
-                Modifier.fillMaxWidth()
-            )
-
-            Spacer(Modifier.height(22.dp))
-
-            Text("إدارة المتجر", fontSize = 19.sp, fontWeight = FontWeight.Bold)
-
-            Spacer(Modifier.height(10.dp))
-
-            sections.forEach { section ->
-                AdminMenuItem(
-                    title = section.first,
-                    subtitle = section.second,
-                    icon = section.third,
-                    selected = selected == section.first,
-                    onClick = {
-                        selected = section.first
-                        onOpenManager(section.first)
-                    }
+            item {
+                Text(
+                    "ملخص المتجر",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
                 )
             }
 
-            Spacer(Modifier.height(18.dp))
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    AdminStat("المنتجات", Store.products.size.toString(), Modifier.weight(1f))
+                    AdminStat("الأقسام", Store.categories.size.toString(), Modifier.weight(1f))
+                    AdminStat("السلة", Store.cart.size.toString(), Modifier.weight(1f))
+                }
+            }
 
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = Color(0xFFFFF3D8)
-                ),
-                shape = RoundedCornerShape(14.dp)
-            ) {
+            item {
                 Text(
-                    "تنبيه أمني: يجب ربط صلاحيات المدير والتاجر بقواعد Firebase والتحقق من هوية المستخدم قبل السماح بتعديل البيانات.",
-                    modifier = Modifier.padding(14.dp),
-                    color = Color(0xFF765000),
+                    "إدارة المتجر",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            items(items.size) { index ->
+                val item = items[index]
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenManager(item.third) },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = Color.White
+                    ),
+                    elevation = CardDefaults.cardElevation(2.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(item.first, fontSize = 25.sp)
+                        Spacer(Modifier.width(14.dp))
+                        Text(
+                            item.second,
+                            modifier = Modifier.weight(1f),
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 16.sp
+                        )
+                        Text("‹", fontSize = 28.sp, color = AdminGreen)
+                    }
+                }
+            }
+
+            item {
+                Text(
+                    "🔐 احرص على حماية حساب الإدارة وعدم مشاركة بيانات الدخول.",
+                    modifier = Modifier.padding(vertical = 12.dp),
+                    color = Color.Gray,
                     fontSize = 13.sp
                 )
             }
@@ -150,69 +153,27 @@ fun AdminScreen(
 }
 
 @Composable
-private fun StatCard(
+private fun AdminStat(
     title: String,
     value: String,
     modifier: Modifier = Modifier
 ) {
     Card(
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White)
     ) {
-        Column(Modifier.padding(16.dp)) {
-            Text(title, color = Color.Gray, fontSize = 13.sp)
+        Column(
+            modifier = Modifier.padding(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
             Text(
                 value,
                 color = AdminGreen,
-                fontSize = 25.sp,
+                fontSize = 22.sp,
                 fontWeight = FontWeight.Bold
             )
-        }
-    }
-}
-
-@Composable
-private fun AdminMenuItem(
-    title: String,
-    subtitle: String,
-    icon: ImageVector,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 5.dp)
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(15.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (selected) Color(0xFFE2F2EB) else Color.White
-        )
-    ) {
-        Row(
-            Modifier.padding(15.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = AdminGreen,
-                modifier = Modifier.size(28.dp)
-            )
-
-            Spacer(Modifier.width(13.dp))
-
-            Column(Modifier.weight(1f)) {
-                Text(title, fontWeight = FontWeight.Bold)
-                Text(subtitle, color = Color.Gray, fontSize = 12.sp)
-            }
-
-            Icon(
-                Icons.AutoMirrored.Filled.ArrowForward,
-                contentDescription = null,
-                tint = Color.Gray
-            )
+            Text(title, fontSize = 12.sp, color = Color.Gray)
         }
     }
 }
