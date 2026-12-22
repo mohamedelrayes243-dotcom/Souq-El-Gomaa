@@ -7,6 +7,7 @@ import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.sp
@@ -118,7 +119,16 @@ class MainActivity : ComponentActivity() {
             val colors = if (dark) darkColorScheme(primary = Color(0xFF4FCB9F))
                          else lightColorScheme(primary = Green, background = Color(0xFFF4F7F5), surfaceVariant = Color.White, surfaceContainer = Color.White)
             MaterialTheme(colorScheme = colors) {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { App() }
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    var splash by remember { mutableStateOf(true) }
+                    LaunchedEffect(Unit) { kotlinx.coroutines.delay(1500); splash = false }
+                    if (splash) Column(Modifier.fillMaxSize().background(Green),
+                        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                        AsyncImage(LOGO, "الشعار", Modifier.size(140.dp).clip(RoundedCornerShape(28.dp)).background(Color.White))
+                        Text("سوق الجمعة", color = Color.White, fontSize = 30.sp, modifier = Modifier.padding(16.dp))
+                        Text("Souq El Gomaa", color = Color.White)
+                    } else App()
+                }
             }
         }
     }
@@ -194,7 +204,7 @@ fun App() {
                 Store.products.find { it.id == e.arguments?.getString("id") }?.let { Details(it) }
             }
             composable("cart") { Cart { nav.navigate(if (auth.currentUser == null) "me" else "checkout") } }
-            composable("me") { Account { nav.navigate("orders") } }
+            composable("me") { Account({ go("home") }) { nav.navigate("orders") } }
             composable("checkout") { Checkout { go("home") } }
             composable("orders") { Orders() }
         }
@@ -235,7 +245,7 @@ fun Home(open: (String) -> Unit) {
             leadingIcon = { Icon(Icons.Filled.Search, null) })
         Grid(Store.products.filter { p ->
             p.name.contains(q.trim(), true) || Store.categories.any { it.id == p.category && it.name.contains(q.trim()) }
-        }, open) {
+        }, open, header = { Banner() }) {
             Column(Modifier.fillMaxWidth().padding(top = 12.dp).background(Deep).padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("🚚 توصيل للمنزل", color = Color.White)
@@ -269,9 +279,10 @@ fun Inbox(collection: String) {
 }
 
 @Composable
-fun Grid(list: List<Product>, open: (String) -> Unit, footer: (@Composable () -> Unit)? = null) {
+fun Grid(list: List<Product>, open: (String) -> Unit, header: (@Composable () -> Unit)? = null, footer: (@Composable () -> Unit)? = null) {
     if (list.isEmpty() && footer == null) Box(Modifier.fillMaxSize(), Alignment.Center) { Text("مفيش منتجات هنا") }
     else LazyVerticalGrid(GridCells.Adaptive(160.dp), contentPadding = PaddingValues(6.dp)) {
+        if (header != null) item(span = { GridItemSpan(maxLineSpan) }) { header() }
         if (list.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Text("مفيش منتجات هنا", Modifier.padding(30.dp)) }
         items(list, key = { it.id }) { p ->
             Card(Modifier.padding(5.dp).clickable { open(p.id) }) {
@@ -339,13 +350,13 @@ fun Field(value: String, label: String, onChange: (String) -> Unit) =
     OutlinedTextField(value, onChange, Modifier.fillMaxWidth(), label = { Text(label) })
 
 @Composable
-fun Account(orders: () -> Unit) {
+fun Account(guest: () -> Unit, orders: () -> Unit) {
     val c = LocalContext.current
     var user by remember { mutableStateOf(auth.currentUser) }
     var email by remember { mutableStateOf("") }
     var pass by remember { mutableStateOf("") }
     fun done(ok: Boolean) { if (ok) { user = auth.currentUser; c.toast("مرحبًا بك") } else c.toast("راجع البيانات والإنترنت") }
-    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         AsyncImage(LOGO, "الشعار", Modifier.height(110.dp).fillMaxWidth())
         if (user == null) {
             Text("أهلاً بك، اختر طريقة المتابعة")
@@ -357,6 +368,13 @@ fun Account(orders: () -> Unit) {
                 Modifier.fillMaxWidth()) { Text("تسجيل الدخول") }
             OutlinedButton({ if (ready()) auth.createUserWithEmailAndPassword(email.trim(), pass).addOnCompleteListener { done(it.isSuccessful) } },
                 Modifier.fillMaxWidth()) { Text("إنشاء حساب") }
+            TextButton({
+                if (email.isBlank()) c.toast("اكتب الإيميل الأول")
+                else auth.sendPasswordResetEmail(email.trim()).addOnCompleteListener {
+                    c.toast(if (it.isSuccessful) "بعتنالك رابط على الإيميل" else "تعذر الإرسال")
+                }
+            }) { Text("نسيت كلمة المرور؟") }
+            OutlinedButton(guest, Modifier.fillMaxWidth()) { Text("المتابعة كزائر") }
         } else {
             Text("مرحبًا ${user?.email}")
             Button(orders, Modifier.fillMaxWidth()) { Text("طلباتي") }
@@ -406,8 +424,39 @@ fun Orders() {
     }
     LazyColumn {
         items(list) { o ->
-            ListItem(headlineContent = { Text("${o.text("code")} — ${o.text("total")} ج.م") },
-                supportingContent = { Text("${o.text("date")} | ${o.text("status")}") })
+            var show by remember { mutableStateOf(false) }
+            val steps = listOf("pending" to "قيد المراجعة", "confirmed" to "تم التأكيد",
+                "preparing" to "جاري التجهيز", "shipped" to "في الطريق", "delivered" to "تم التسليم")
+            val at = steps.indexOfFirst { it.first == o.text("status") }
+            val label = if (at >= 0) steps[at].second else if (o.text("status") == "cancelled") "ملغي" else o.text("status")
+            Card(Modifier.fillMaxWidth().padding(8.dp).clickable { show = !show }) {
+                Column(Modifier.padding(14.dp)) {
+                    Text("${o.text("code")} — ${o.text("total")} ج.م")
+                    Text("${o.text("date")} | $label")
+                    if (at >= 0) LinearProgressIndicator(progress = { (at + 1f) / steps.size },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                    if (show) {
+                        steps.forEachIndexed { i, step -> Text((if (i <= at) "✅ " else "⚪ ") + step.second) }
+                        (o.get("items") as? List<*>)?.filterIsInstance<Map<*, *>>()?.forEach {
+                            Text("• ${it["name"]} × ${it["qty"]}")
+                        }
+                        Text("العنوان: ${o.text("city")} - ${o.text("address")}")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun Banner() {
+    val slides = listOf("🛍️ كل احتياجاتك في مكان واحد", "🍕 أشهى المأكولات", "🚚 توصيل للمنزل", "🏷️ عروض وخصومات")
+    var i by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(3000); i = (i + 1) % slides.size } }
+    Box(Modifier.fillMaxWidth().height(170.dp).padding(6.dp).clip(RoundedCornerShape(20.dp)).background(Green),
+        Alignment.Center) {
+        androidx.compose.animation.Crossfade(i, label = "banner") { n ->
+            Text(slides[n], color = Color.White, fontSize = 22.sp)
         }
     }
 }
