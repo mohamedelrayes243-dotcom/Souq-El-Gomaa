@@ -1,0 +1,123 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+package com.souqelgomaa.app
+import android.net.Uri
+import android.widget.VideoView
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import coil.compose.AsyncImage
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.gms.common.api.ApiException
+import com.google.firebase.auth.GoogleAuthProvider
+
+// الصق هنا Web client ID من Firebase
+const val GOOGLE_CLIENT_ID = ""
+
+@Composable
+fun Root() {
+    val c = LocalContext.current
+    val video = remember { c.resources.getIdentifier("start", "raw", c.packageName) }
+    var intro by rememberSaveable { mutableStateOf(video != 0) }
+    if (!intro) App()
+    else Box(Modifier.fillMaxSize(), Alignment.Center) {
+        AndroidView(factory = {
+            VideoView(it).apply {
+                setVideoURI(Uri.parse("android.resource://${it.packageName}/$video"))
+                setOnCompletionListener { intro = false }
+                setOnErrorListener { _, _, _ -> intro = false; true }
+                start()
+            }
+        }, modifier = Modifier.fillMaxWidth())
+        FilledTonalButton({ intro = false }, Modifier.align(Alignment.BottomCenter).padding(32.dp)) { Text("تخطي") }
+    }
+}
+
+@Composable
+fun Quad(names: List<String>, action: String, go: () -> Unit) {
+    @Composable fun pair(two: List<String>) = Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        two.forEach {
+            AsyncImage("file:///android_asset/$it", null, Modifier.weight(1f).aspectRatio(0.75f)
+                .clip(RoundedCornerShape(20.dp)), contentScale = ContentScale.Crop)
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        pair(names.take(2))
+        Button(go, Modifier.fillMaxWidth(0.8f).height(52.dp)) { Text(action, style = MaterialTheme.typography.titleMedium) }
+        pair(names.drop(2))
+    }
+}
+
+@Composable
+fun Landing(shop: () -> Unit) {
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        Quad(listOf("prod", "prod2", "prod3", "prod4"), "تسوق الآن", shop)
+        ElevatedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
+            Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("أهلًا بيك في سوق الجمعة", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("كل اللي بتدور عليه في مكان واحد، يوصلك لحد باب البيت.", textAlign = TextAlign.Center)
+            }
+        }
+        Quad(listOf("meet1", "meet2", "meet3", "meet4"), "تجول.. اطلب الآن", shop)
+    }
+}
+
+@Composable
+fun SettingsButton() {
+    var open by remember { mutableStateOf(false) }
+    var tab by remember { mutableStateOf(0) }
+    val unread = Session.notes.count { it.getBoolean("read") != true }
+    IconButton({ open = true }) {
+        BadgedBox(badge = { if (unread > 0) Badge { Text("$unread") } }) { Icon(Icons.Filled.Settings, "الإعدادات") }
+    }
+    if (open) ModalBottomSheet({ open = false }) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(0.6f).padding(horizontal = 16.dp)) {
+            TabRow(tab) {
+                Tab(tab == 0, { tab = 0 }, text = { Text("الإشعارات") }, icon = { Icon(Icons.Filled.Notifications, null) })
+                Tab(tab == 1, { tab = 1 }, text = { Text("الرسائل") }, icon = { Icon(Icons.Filled.Email, null) })
+            }
+            if (tab == 0) Notes()
+            else listOf("أهلًا بيك" to "نورت سوق الجمعة، اتفرج واطلب براحتك.",
+                "طلبك في أمان" to "تابع حالة طلبك من صفحة طلباتي.",
+                "الدفع" to "الدفع عند الاستلام.").forEach { (t, b) ->
+                Card(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                    ListItem(headlineContent = { Text(t) }, supportingContent = { Text(b) })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun GoogleButton(done: (Boolean) -> Unit) {
+    val c = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        try {
+            val token = GoogleSignIn.getSignedInAccountFromIntent(r.data).getResult(ApiException::class.java).idToken
+            auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).addOnCompleteListener { done(it.isSuccessful) }
+        } catch (e: ApiException) { c.toast("فشل الدخول بجوجل (${e.statusCode})") }
+    }
+    OutlinedButton({
+        if (GOOGLE_CLIENT_ID.isEmpty()) c.toast("دخول جوجل لسه متظبطش")
+        else launcher.launch(GoogleSignIn.getClient(c, GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+            .requestIdToken(GOOGLE_CLIENT_ID).requestEmail().build()).signInIntent)
+    }, Modifier.fillMaxWidth()) { Text("الدخول بحساب Google") }
+}
+
