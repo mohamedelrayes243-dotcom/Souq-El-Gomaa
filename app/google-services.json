@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "270872160834",
+    "project_id": "souq-el-gomaa",
+    "storage_bucket": "souq-el-gomaa.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:270872160834:android:fcece7fe041237b95fdbdb",
+        "android_client_info": {
+          "package_name": "com.souqelgomaa.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBudQ9POBN5QKmaz_zgpHf-N6U-EjItCPw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
