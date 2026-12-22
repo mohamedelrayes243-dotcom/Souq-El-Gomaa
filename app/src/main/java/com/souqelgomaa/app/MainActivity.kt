@@ -1,238 +1,462 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+package com.souqelgomaa.app
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.sp
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.navigation.compose.*
+import coil.compose.AsyncImage
+import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import java.util.Date
+
+val Green = Color(0xFF006B4F)
+const val SITE = "https://mohamedelrayes243-dotcom.github.io/Sharkia-Shopping/"
+const val LOGO = SITE + "1797798220752.png"
+val Deep = Color(0xFF063D2E)
+var dark by mutableStateOf(false)
+fun Context.view(url: String) = runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+    .onFailure { toast("مفيش تطبيق يفتح الرابط") }
+
+val db get() = FirebaseFirestore.getInstance()
+val auth get() = FirebaseAuth.getInstance()
+
+data class Product(val id: String, val name: String, val image: String, val category: String,
+                   val description: String, val price: Double, val sale: Double)
+data class Category(val id: String, val name: String, val icon: String, val parent: String)
+
+fun DocumentSnapshot.num(k: String) = get(k)?.toString()?.toDoubleOrNull() ?: 0.0
+fun DocumentSnapshot.text(k: String) = get(k)?.toString() ?: ""
+
+fun product(d: DocumentSnapshot): Product {
+    val price = d.num("price")
+    val v = d.num("discountValue")
+    val now = Date()
+    val start = d.get("discountStartAt") as? com.google.firebase.Timestamp
+    val end = d.get("discountEndAt") as? com.google.firebase.Timestamp
+    val on = d.getBoolean("discountActive") == true && v > 0 &&
+        (start == null || !now.before(start.toDate())) && (end == null || !now.after(end.toDate()))
+    val sale = if (!on) price else if (d.text("discountType") == "fixed") price - v else price * (1 - v / 100)
+    return Product(d.id, d.text("name"), d.text("imageUrl").ifEmpty { d.text("image") },
+        d.text("categoryId"), d.text("description"), price, Math.round(sale.coerceIn(0.0, maxOf(price, 0.0)) * 100) / 100.0)
+}
+
+object Store {
+    var products by mutableStateOf(listOf<Product>())
+    var categories by mutableStateOf(listOf<Category>())
+    var cart by mutableStateOf(mapOf<String, Int>())
+    var favs by mutableStateOf(setOf<String>())
+    private lateinit var prefs: android.content.SharedPreferences
+
+    fun start(c: Context) {
+        if (::prefs.isInitialized) return
+        prefs = c.applicationContext.getSharedPreferences("souq", Context.MODE_PRIVATE)
+        favs = prefs.getStringSet("favs", emptySet())!!.toSet()
+        cart = prefs.getString("cart", "")!!.split(";").filter { "=" in it }
+            .associate { it.substringBefore("=") to it.substringAfter("=").toInt() }
+        db.collection("products").whereEqualTo("active", true).addSnapshotListener { s, _ ->
+            if (s != null) products = s.documents.map(::product)
+        }
+        db.collection("categories").whereEqualTo("active", true).addSnapshotListener { s, _ ->
+            if (s != null) categories = s.documents.map { Category(it.id, it.text("name"), it.text("icon"), it.text("parentId")) }
+        }
+    }
+    fun qty(id: String, n: Int) {
+        cart = if (n <= 0) cart - id else if (id in cart || cart.size < 30) cart + (id to minOf(n, 50)) else cart
+        prefs.edit().putString("cart", cart.entries.joinToString(";") { "${it.key}=${it.value}" }).apply()
+    }
+    fun fav(id: String) {
+        favs = if (id in favs) favs - id else favs + id
+        prefs.edit().putStringSet("favs", favs).apply()
+    }
+    fun lines() = cart.mapNotNull { (id, n) -> products.find { it.id == id }?.let { it to n } }
+    fun total() = lines().sumOf { it.first.sale * it.second }
+}
+
+fun Context.toast(t: String) = Toast.makeText(this, t, Toast.LENGTH_SHORT).show()
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (FirebaseApp.getApps(this).isEmpty()) FirebaseApp.initializeApp(this, FirebaseOptions.Builder()
+            .setApiKey("AIzaSyA0unzu0q_DXKIdeek-Wy-Ua_hFDRbzbwg")
+            .setApplicationId("1:541725943499:web:d4e8c81179a96a84791d4e")
+            .setProjectId("sharkia-shopping").build())
+        Store.start(this)
+        setContent {
+            val colors = if (dark) darkColorScheme(primary = Color(0xFF4FCB9F))
+                         else lightColorScheme(primary = Green, background = Color(0xFFF4F7F5), surfaceVariant = Color.White, surfaceContainer = Color.White)
+            MaterialTheme(colorScheme = colors) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    var splash by remember { mutableStateOf(true) }
+                    LaunchedEffect(Unit) { kotlinx.coroutines.delay(1500); splash = false }
+                    if (splash) Column(Modifier.fillMaxSize().background(Green),
+                        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                        AsyncImage(LOGO, "الشعار", Modifier.size(140.dp).clip(RoundedCornerShape(28.dp)).background(Color.White))
+                        Text("سوق الجمعة", color = Color.White, fontSize = 30.sp, modifier = Modifier.padding(16.dp))
+                        Text("Souq El Gomaa", color = Color.White)
+                    } else App()
+                }
+            }
+        }
+    }
+}
 
 @Composable
 fun App() {
     val nav = rememberNavController()
     val route = nav.currentBackStackEntryAsState().value?.destination?.route ?: "home"
-
-    val tabs = listOf(
-        Triple("home", "الرئيسية", "🏠"),
-        Triple("cats", "الأقسام", "🗂️"),
-        Triple("favs", "المفضلة", "♡"),
-        Triple("cart", "السلة", "🛒"),
-        Triple("me", "حسابي", "👤")
-    )
-
+    val tabs = listOf(Triple("home", "الرئيسية", "🏠"), Triple("cats", "الأقسام", "🗂️"),
+        Triple("favs", "المفضلة", "♡"), Triple("cart", "السلة", "🛒"),
+        Triple("me", "حسابي", "👤"))
+    var admin by remember { mutableStateOf(false) }
     val c = LocalContext.current
-    var adminSection by remember { mutableStateOf<String?>(null) }
-
-    fun go(r: String) {
-        nav.navigate(r) {
-            popUpTo("home") { saveState = true }
-            launchSingleTop = true
-            restoreState = true
-        }
+    fun go(r: String) = nav.navigate(r) {
+        popUpTo("home") { saveState = true }; launchSingleTop = true; restoreState = true
     }
-
     Scaffold(
         topBar = {
-            if (route != "admin") {
-                Header(
-                    back = if (tabs.none { it.first == route }) {
-                        { nav.popBackStack(); Unit }
-                    } else null,
-                    go = { r ->
-                        if (r == "admin") {
-                            nav.navigate("admin") {
-                                launchSingleTop = true
-                            }
-                        } else if (tabs.any { it.first == r }) {
-                            go(r)
-                        } else {
-                            nav.navigate(r)
-                        }
-                    },
-                    home = route == "home"
-                )
-            }
+            Header(back = if (tabs.none { it.first == route }) ({ nav.popBackStack(); Unit }) else null,
+                go = { r -> if (r == "admin") admin = true else if (tabs.any { it.first == r }) go(r) else nav.navigate(r) },
+                home = route == "home")
         },
         bottomBar = {
-            if (tabs.any { it.first == route }) {
-                NavigationBar {
-                    tabs.forEach { (r, label, icon) ->
-                        val count = when (r) {
-                            "cart" -> Store.cart.size
-                            "favs" -> Store.favs.size
-                            else -> 0
-                        }
-
-                        NavigationBarItem(
-                            selected = route == r,
-                            onClick = { go(r) },
-                            label = { Text(label) },
-                            icon = {
-                                BadgedBox(
-                                    badge = {
-                                        if (count > 0) Badge { Text("$count") }
-                                    }
-                                ) {
-                                    Text(icon, fontSize = 22.sp)
-                                }
-                            }
-                        )
-                    }
+            NavigationBar {
+                tabs.forEach { (r, label, icon) ->
+                    val count = if (r == "cart") Store.cart.size else if (r == "favs") Store.favs.size else 0
+                    NavigationBarItem(selected = route == r, onClick = { go(r) }, label = { Text(label) },
+                        icon = { BadgedBox(badge = { if (count > 0) Badge { Text("$count") } }) { Text(icon, fontSize = 22.sp) } })
                 }
             }
         }
     ) { pad ->
-
-        NavHost(
-            navController = nav,
-            startDestination = "home",
-            modifier = Modifier.padding(pad)
-        ) {
-
-            val open = { id: String ->
-                nav.navigate("product/$id")
-            }
-
-            composable("home") {
-                Home(open)
-            }
-
+        if (admin) AlertDialog(onDismissRequest = { admin = false }, title = { Text("الإدارة") },
+            confirmButton = { TextButton({ admin = false }) { Text("إغلاق") } },
+            text = {
+                Column {
+                    Big("👑 إدارة المدير") { c.view(SITE + "admin.html") }
+                    Big("🛍️ إدارة التاجر") { c.view(SITE + "admin.html?role=merchant") }
+                }
+            })
+        NavHost(nav, "home", Modifier.padding(pad)) {
+            val open = { id: String -> nav.navigate("product/$id") }
+            composable("home") { Home(open) }
             composable("cats") {
                 LazyVerticalGrid(GridCells.Fixed(2), contentPadding = PaddingValues(8.dp)) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Big("🛍️ كل المنتجات") {
-                            nav.navigate("all")
-                        }
-                    }
-
-                    items(Store.categories) { category ->
-                        Card(
-                            Modifier.padding(6.dp).clickable {
-                                nav.navigate("cat/${category.id}")
-                            }
-                        ) {
-                            Column(
-                                Modifier.fillMaxWidth().padding(20.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text(
-                                    category.icon.ifEmpty { "🛍️" },
-                                    style = MaterialTheme.typography.displaySmall
-                                )
-                                Text(category.name)
+                    item(span = { GridItemSpan(maxLineSpan) }) { Big("🛍️ كل المنتجات") { nav.navigate("all") } }
+                    items(Store.categories) { c ->
+                        Card(Modifier.padding(6.dp).clickable { nav.navigate("cat/${c.id}") }) {
+                            Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(c.icon.ifEmpty { "🛍️" }, style = MaterialTheme.typography.displaySmall)
+                                Text(c.name)
                             }
                         }
                     }
                 }
             }
-
-            composable("cat/{id}") { entry ->
-                val id = entry.arguments?.getString("id")
-                val ids = Store.categories
-                    .filter { it.parent == id }
-                    .map { it.id } + id
-
-                Grid(
-                    Store.products.filter { it.category in ids },
-                    open
-                )
+            composable("cat/{id}") { e ->
+                val id = e.arguments?.getString("id")
+                val ids = Store.categories.filter { it.parent == id }.map { it.id } + id
+                Grid(Store.products.filter { it.category in ids }, open)
             }
-
-            composable("all") {
-                Grid(Store.products, open)
-            }
-
+            composable("all") { Grid(Store.products, open) }
             composable("food") {
-                val roots = Store.categories
-                    .filter { "مأكولات" in it.name || "مطاعم" in it.name }
-                    .map { it.id }
-
-                val ids = roots + Store.categories
-                    .filter { it.parent in roots }
-                    .map { it.id }
-
-                Grid(
-                    Store.products.filter { it.category in ids },
-                    open
-                )
+                val roots = Store.categories.filter { "مأكولات" in it.name || "مطاعم" in it.name }.map { it.id }
+                val ids = roots + Store.categories.filter { it.parent in roots }.map { it.id }
+                Grid(Store.products.filter { it.category in ids }, open)
             }
-
-            composable("notifications") {
-                Inbox("notifications")
+            composable("notifications") { Inbox("notifications") }
+            composable("messages") { Inbox("messages") }
+            composable("favs") { Grid(Store.products.filter { it.id in Store.favs }, open) }
+            composable("product/{id}") { e ->
+                Store.products.find { it.id == e.arguments?.getString("id") }?.let { Details(it) }
             }
+            composable("cart") { Cart { nav.navigate(if (auth.currentUser == null) "me" else "checkout") } }
+            composable("me") { Account({ go("home") }) { nav.navigate("orders") } }
+            composable("checkout") { Checkout { go("home") } }
+            composable("orders") { Orders() }
+        }
+    }
+}
 
-            composable("messages") {
-                Inbox("messages")
-            }
+@Composable
+fun Big(text: String, onClick: () -> Unit) =
+    Button(onClick, Modifier.fillMaxWidth().padding(6.dp), shape = RoundedCornerShape(12.dp)) { Text(text) }
 
-            composable("favs") {
-                Grid(
-                    Store.products.filter { it.id in Store.favs },
-                    open
-                )
-            }
-
-            composable("product/{id}") { entry ->
-                Store.products.find {
-                    it.id == entry.arguments?.getString("id")
-                }?.let {
-                    Details(it)
-                }
-            }
-
-            composable("cart") {
-                Cart {
-                    nav.navigate(
-                        if (auth.currentUser == null) "me"
-                        else "checkout"
-                    )
-                }
-            }
-
-            composable("me") {
-                Account({ go("home") }) {
-                    nav.navigate("orders")
-                }
-            }
-
-            composable("checkout") {
-                Checkout { go("home") }
-            }
-
-            composable("orders") {
-                Orders()
-            }
-
-            // لوحة إدارة المتجر داخل التطبيق
-            composable("admin") {
-                AdminScreen(
-                    onBack = {
-                        nav.popBackStack()
-                    },
-                    onOpenManager = { section ->
-                        adminSection = section
-                    }
-                )
+@Composable
+fun Header(back: (() -> Unit)?, go: (String) -> Unit, home: Boolean) {
+    Column(Modifier.fillMaxWidth().background(Green).statusBarsPadding()) {
+        Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (back != null) IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع", tint = Color.White) }
+            AsyncImage(LOGO, "الشعار", Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Color.White))
+            Text("سوق الجمعة", Modifier.weight(1f).padding(horizontal = 8.dp), color = Color.White, fontSize = 20.sp)
+            TextButton({ dark = !dark }) { Text("🌓") }
+            TextButton({ go("notifications") }) { Text("🔔") }
+            TextButton({ go("messages") }) { Text("✉️") }
+        }
+        if (home) Row(Modifier.background(Color(0xFF045A42)).horizontalScroll(rememberScrollState())) {
+            listOf("home" to "الرئيسية", "cats" to "كل الأقسام", "all" to "المنتجات", "food" to "المطاعم",
+                "orders" to "طلباتي", "admin" to "الإدارة").forEach { (r, t) ->
+                TextButton({ go(r) }) { Text(t, color = Color.White) }
             }
         }
+    }
+}
 
-        // نافذة الأقسام الإدارية
-        adminSection?.let { section ->
-            AlertDialog(
-                onDismissRequest = {
-                    adminSection = null
-                },
-                title = {
-                    Text(section)
-                },
-                text = {
-                    Text(
-                        "تم فتح قسم $section في لوحة الإدارة. " +
-                        "وظائف إدارة البيانات والعمليات سيتم ربطها في الخطوة التالية."
-                    )
-                },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            adminSection = null
+@Composable
+fun Home(open: (String) -> Unit) {
+    var q by remember { mutableStateOf("") }
+    val c = LocalContext.current
+    Column {
+        OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(10.dp), singleLine = true,
+            shape = RoundedCornerShape(16.dp), placeholder = { Text("ابحث عن منتج، ماركة أو قسم...") },
+            leadingIcon = { Icon(Icons.Filled.Search, null) })
+        Grid(Store.products.filter { p ->
+            p.name.contains(q.trim(), true) || Store.categories.any { it.id == p.category && it.name.contains(q.trim()) }
+        }, open, header = { Banner() }) {
+            Column(Modifier.fillMaxWidth().padding(top = 12.dp).background(Deep).padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("🚚 توصيل للمنزل", color = Color.White)
+                Text("خدمة العملاء", color = Color.White, fontSize = 20.sp, modifier = Modifier.padding(8.dp))
+                Big("اتصال: 01008409868") { c.view("tel:01008409868") }
+                Big("واتساب: 01008409868") { c.view("https://wa.me/2001008409868") }
+                Big("اتصال: 0553839105") { c.view("tel:0553839105") }
+                Text("© 2026 Souq El Gomaa — سوق الجمعة", color = Color.White)
+            }
+        }
+    }
+}
+
+@Composable
+fun Inbox(collection: String) {
+    val uid = auth.currentUser?.uid
+    if (uid == null) { Text("سجّل دخول من «حسابي» الأول", Modifier.padding(24.dp)); return }
+    var list by remember(collection) { mutableStateOf(listOf<DocumentSnapshot>()) }
+    DisposableEffect(collection) {
+        val l = db.collection(collection).whereEqualTo("userId", uid)
+            .addSnapshotListener { s, _ -> if (s != null) list = s.documents }
+        onDispose { l.remove() }
+    }
+    if (list.isEmpty()) Text("مفيش حاجة لسه", Modifier.padding(24.dp))
+    else LazyColumn {
+        items(list) { d ->
+            ListItem(headlineContent = { Text(d.text("title")) },
+                supportingContent = { Text(d.text("body") + "\n" + d.text("date")) })
+        }
+    }
+}
+
+@Composable
+fun Grid(list: List<Product>, open: (String) -> Unit, header: (@Composable () -> Unit)? = null, footer: (@Composable () -> Unit)? = null) {
+    if (list.isEmpty() && footer == null) Box(Modifier.fillMaxSize(), Alignment.Center) { Text("مفيش منتجات هنا") }
+    else LazyVerticalGrid(GridCells.Adaptive(160.dp), contentPadding = PaddingValues(6.dp)) {
+        if (header != null) item(span = { GridItemSpan(maxLineSpan) }) { header() }
+        if (list.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Text("مفيش منتجات هنا", Modifier.padding(30.dp)) }
+        items(list, key = { it.id }) { p ->
+            Card(Modifier.padding(5.dp).clickable { open(p.id) }) {
+                AsyncImage(p.image, p.name, Modifier.fillMaxWidth().height(150.dp))
+                Column(Modifier.padding(8.dp)) {
+                    Text(p.name, maxLines = 1)
+                    Text("${p.sale} ج.م", color = MaterialTheme.colorScheme.primary)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton({ Store.fav(p.id) }) {
+                            Icon(if (p.id in Store.favs) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "المفضلة")
                         }
-                    ) {
-                        Text("حسنًا")
+                        TextButton({ Store.qty(p.id, (Store.cart[p.id] ?: 0) + 1) }) { Text("أضف للسلة") }
                     }
                 }
-            )
+            }
+        }
+        if (footer != null) item(span = { GridItemSpan(maxLineSpan) }) { footer() }
+    }
+}
+
+@Composable
+fun Details(p: Product) {
+    val c = LocalContext.current
+    LazyColumn(contentPadding = PaddingValues(16.dp)) {
+        item {
+            AsyncImage(p.image, p.name, Modifier.fillMaxWidth().height(320.dp))
+            Text(p.name, style = MaterialTheme.typography.headlineSmall)
+            Text("${p.sale} ج.م", color = MaterialTheme.colorScheme.primary)
+            if (p.sale < p.price) Text("بدل ${p.price} ج.م")
+            Text(p.description, Modifier.padding(vertical = 12.dp))
+            Button({ Store.qty(p.id, (Store.cart[p.id] ?: 0) + 1); c.toast("اتضاف للسلة") }, Modifier.fillMaxWidth()) { Text("أضف للسلة") }
+            OutlinedButton({
+                c.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, "${p.name} - ${p.sale} ج.م | سوق الجمعة"), "مشاركة"))
+            }, Modifier.fillMaxWidth()) { Icon(Icons.Filled.Share, null); Text(" مشاركة") }
+        }
+    }
+}
+
+@Composable
+fun Cart(checkout: () -> Unit) {
+    LazyColumn(contentPadding = PaddingValues(12.dp)) {
+        items(Store.lines()) { (p, n) ->
+            ListItem(headlineContent = { Text(p.name) }, supportingContent = { Text("${p.sale} ج.م") },
+                trailingContent = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton({ Store.qty(p.id, n - 1) }) { Text("−") }
+                        Text("$n")
+                        TextButton({ Store.qty(p.id, n + 1) }) { Text("+") }
+                    }
+                })
+        }
+        item {
+            if (Store.lines().isEmpty()) Text("السلة فاضية")
+            else {
+                Text("الإجمالي: ${"%.2f".format(Store.total())} ج.م")
+                Button(checkout, Modifier.fillMaxWidth()) { Text("إتمام الطلب") }
+            }
+        }
+    }
+}
+
+@Composable
+fun Field(value: String, label: String, onChange: (String) -> Unit) =
+    OutlinedTextField(value, onChange, Modifier.fillMaxWidth(), label = { Text(label) })
+
+@Composable
+fun Account(guest: () -> Unit, orders: () -> Unit) {
+    val c = LocalContext.current
+    var user by remember { mutableStateOf(auth.currentUser) }
+    var email by remember { mutableStateOf("") }
+    var pass by remember { mutableStateOf("") }
+    fun done(ok: Boolean) { if (ok) { user = auth.currentUser; c.toast("مرحبًا بك") } else c.toast("راجع البيانات والإنترنت") }
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        AsyncImage(LOGO, "الشعار", Modifier.height(110.dp).fillMaxWidth())
+        if (user == null) {
+            Text("أهلاً بك، اختر طريقة المتابعة")
+            Field(email, "البريد الإلكتروني") { email = it }
+            OutlinedTextField(pass, { pass = it }, Modifier.fillMaxWidth(), label = { Text("كلمة المرور") },
+                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+            fun ready() = email.isNotBlank() && pass.length >= 6
+            Button({ if (ready()) auth.signInWithEmailAndPassword(email.trim(), pass).addOnCompleteListener { done(it.isSuccessful) } },
+                Modifier.fillMaxWidth()) { Text("تسجيل الدخول") }
+            OutlinedButton({ if (ready()) auth.createUserWithEmailAndPassword(email.trim(), pass).addOnCompleteListener { done(it.isSuccessful) } },
+                Modifier.fillMaxWidth()) { Text("إنشاء حساب") }
+            TextButton({
+                if (email.isBlank()) c.toast("اكتب الإيميل الأول")
+                else auth.sendPasswordResetEmail(email.trim()).addOnCompleteListener {
+                    c.toast(if (it.isSuccessful) "بعتنالك رابط على الإيميل" else "تعذر الإرسال")
+                }
+            }) { Text("نسيت كلمة المرور؟") }
+            OutlinedButton(guest, Modifier.fillMaxWidth()) { Text("المتابعة كزائر") }
+        } else {
+            Text("مرحبًا ${user?.email}")
+            Button(orders, Modifier.fillMaxWidth()) { Text("طلباتي") }
+            OutlinedButton({ auth.signOut(); user = null }, Modifier.fillMaxWidth()) { Text("تسجيل الخروج") }
+        }
+    }
+}
+
+@Composable
+fun Checkout(done: () -> Unit) {
+    val c = LocalContext.current
+    var f by remember { mutableStateOf(List(5) { "" }) }
+    var busy by remember { mutableStateOf(false) }
+    val labels = listOf("الاسم", "الموبايل", "المحافظة", "المدينة", "العنوان")
+    LazyColumn(contentPadding = PaddingValues(16.dp)) {
+        item {
+            labels.forEachIndexed { i, l -> Field(f[i], l) { v -> f = f.toMutableList().also { it[i] = v } } }
+            Button({
+                val user = auth.currentUser
+                val lines = Store.lines()
+                if (user == null || lines.isEmpty() || f[0].length < 2 || f[1].length < 8 || f[3].length < 2 || f[4].length < 5) {
+                    c.toast("كمّل البيانات")
+                } else {
+                    busy = true
+                    db.collection("orders").add(mapOf(
+                        "code" to "SH${System.currentTimeMillis()}", "userId" to user.uid, "customerEmail" to (user.email ?: ""),
+                        "name" to f[0], "phone" to f[1], "governorate" to f[2], "city" to f[3], "address" to f[4],
+                        "pay" to "الدفع عند الاستلام", "total" to Store.total(), "subtotal" to Store.total(),
+                        "items" to lines.map { (p, n) -> mapOf("id" to p.id, "name" to p.name, "price" to p.sale, "qty" to n, "quantity" to n) },
+                        "date" to java.text.DateFormat.getDateTimeInstance().format(Date()), "status" to "pending",
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )).addOnSuccessListener { lines.forEach { Store.qty(it.first.id, 0) }; c.toast("تم إرسال طلبك"); done() }
+                        .addOnFailureListener { busy = false; c.toast("تعذر إرسال الطلب") }
+                }
+            }, Modifier.fillMaxWidth(), enabled = !busy) { Text("تأكيد الطلب") }
+        }
+    }
+}
+
+@Composable
+fun Orders() {
+    var list by remember { mutableStateOf(listOf<DocumentSnapshot>()) }
+    DisposableEffect(Unit) {
+        val l = db.collection("orders").whereEqualTo("userId", auth.currentUser?.uid)
+            .addSnapshotListener { s, _ -> if (s != null) list = s.documents.sortedByDescending { it.text("code") } }
+        onDispose { l.remove() }
+    }
+    LazyColumn {
+        items(list) { o ->
+            var show by remember { mutableStateOf(false) }
+            val steps = listOf("pending" to "قيد المراجعة", "confirmed" to "تم التأكيد",
+                "preparing" to "جاري التجهيز", "shipped" to "في الطريق", "delivered" to "تم التسليم")
+            val at = steps.indexOfFirst { it.first == o.text("status") }
+            val label = if (at >= 0) steps[at].second else if (o.text("status") == "cancelled") "ملغي" else o.text("status")
+            Card(Modifier.fillMaxWidth().padding(8.dp).clickable { show = !show }) {
+                Column(Modifier.padding(14.dp)) {
+                    Text("${o.text("code")} — ${o.text("total")} ج.م")
+                    Text("${o.text("date")} | $label")
+                    if (at >= 0) LinearProgressIndicator(progress = { (at + 1f) / steps.size },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                    if (show) {
+                        steps.forEachIndexed { i, step -> Text((if (i <= at) "✅ " else "⚪ ") + step.second) }
+                        (o.get("items") as? List<*>)?.filterIsInstance<Map<*, *>>()?.forEach {
+                            Text("• ${it["name"]} × ${it["qty"]}")
+                        }
+                        Text("العنوان: ${o.text("city")} - ${o.text("address")}")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun Banner() {
+    val slides = listOf("🛍️ كل احتياجاتك في مكان واحد", "🍕 أشهى المأكولات", "🚚 توصيل للمنزل", "🏷️ عروض وخصومات")
+    var i by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(3000); i = (i + 1) % slides.size } }
+    Box(Modifier.fillMaxWidth().height(170.dp).padding(6.dp).clip(RoundedCornerShape(20.dp)).background(Green),
+        Alignment.Center) {
+        androidx.compose.animation.Crossfade(i, label = "banner") { n ->
+            Text(slides[n], color = Color.White, fontSize = 22.sp)
         }
     }
 }
