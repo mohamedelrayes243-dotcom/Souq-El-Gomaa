@@ -1,7 +1,12 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package com.souqelgomaa.app
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -47,7 +52,7 @@ fun AdminScreen() {
         }
         return
     }
-    val tabs = listOf("الإحصائيات", "الطلبات", "المخزون", "العملاء", "الإشعارات")
+    val tabs = listOf("الإحصائيات", "الطلبات", "المخزون", "العملاء", "الإشعارات", "➕ منتج")
     var tab by remember { mutableStateOf(0) }
     var data by remember { mutableStateOf(mapOf<String, List<DocumentSnapshot>>()) }
     DisposableEffect(Unit) {
@@ -72,6 +77,7 @@ fun AdminScreen() {
         }
         LazyColumn(contentPadding = PaddingValues(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when (tab) {
+                5 -> item { AddProduct(auth, db) }
                 0 -> item {
                     val valid = orders.filter { it.text("status") !in listOf("cancelled", "returned") }
                     listOf("المنتجات" to products.size, "الطلبات" to orders.size, "العملاء" to customers.size,
@@ -136,5 +142,71 @@ fun AdminScreen() {
             item { Big("باقي الإدارة (منتجات، أقسام، كوبونات، تجار، موافقات)") { c.view(SITE + "admin.html") } }
             item { OutlinedButton({ auth.signOut(); ok = false }, Modifier.fillMaxWidth()) { Text("خروج المدير") } }
         }
+    }
+}
+
+private fun upload(bytes: ByteArray, type: String, token: String): String {
+    val line = "----souq"
+    val con = java.net.URL("https://fhvxsccyabyhkrdhucaw.supabase.co/functions/v1/admin-image-upload")
+        .openConnection() as java.net.HttpURLConnection
+    con.doOutput = true
+    con.requestMethod = "POST"
+    con.setRequestProperty("apikey", "sb_publishable_FSoDVqOi6FdxlPsvhFKBRw_6XKPU8Sa")
+    con.setRequestProperty("Authorization", "Bearer $token")
+    con.setRequestProperty("Content-Type", "multipart/form-data; boundary=$line")
+    con.outputStream.use {
+        it.write("--$line\r\nContent-Disposition: form-data; name=\"file\"; filename=\"p.${type.substringAfter('/')}\"\r\nContent-Type: $type\r\n\r\n".toByteArray())
+        it.write(bytes)
+        it.write("\r\n--$line--\r\n".toByteArray())
+    }
+    if (con.responseCode !in 200..299) error("فشل رفع الصورة (${con.responseCode})")
+    return org.json.JSONObject(con.inputStream.bufferedReader().readText()).getString("url")
+}
+
+@Composable
+private fun AddProduct(auth: FirebaseAuth, db: FirebaseFirestore) {
+    val c = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var f by remember { mutableStateOf(List(4) { "" }) }
+    var category by remember { mutableStateOf<Category?>(null) }
+    var image by remember { mutableStateOf<android.net.Uri?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { image = it }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf("اسم المنتج", "السعر", "الكمية", "الوصف").forEachIndexed { i, l ->
+            Field(f[i], l) { v -> f = f.toMutableList().also { it[i] = v } }
+        }
+        Text("القسم: ${category?.name ?: "اختر"}")
+        Row(Modifier.horizontalScroll(rememberScrollState())) {
+            Store.categories.forEach { k -> FilterChip(category?.id == k.id, { category = k }, { Text(k.name) }, Modifier.padding(2.dp)) }
+        }
+        Big(if (image == null) "📷 اختيار صورة من الموبايل" else "✅ تم اختيار الصورة") { pick.launch("image/*") }
+        image?.let { coil.compose.AsyncImage(it, null, Modifier.fillMaxWidth().height(160.dp)) }
+        Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
+            val price = f[1].toDoubleOrNull()
+            val stock = f[2].toIntOrNull()
+            val uri = image
+            val cat = category
+            if (f[0].isBlank() || price == null || stock == null || uri == null || cat == null) c.toast("كمّل البيانات والصورة")
+            else {
+                busy = true
+                auth.currentUser!!.getIdToken(false).addOnSuccessListener { t ->
+                    scope.launch {
+                        try {
+                            val url = withContext(Dispatchers.IO) {
+                                upload(c.contentResolver.openInputStream(uri)!!.use { it.readBytes() },
+                                    c.contentResolver.getType(uri) ?: "image/jpeg", t.token!!)
+                            }
+                            db.collection("products").add(mapOf("name" to f[0].trim(), "price" to price, "stock" to stock,
+                                "description" to f[3], "categoryId" to cat.id, "categoryName" to cat.name,
+                                "image" to url, "imageUrl" to url, "active" to true, "showOnHome" to true,
+                                "discountActive" to false, "createdAt" to FieldValue.serverTimestamp())).addOnSuccessListener {
+                                c.toast("اتضاف المنتج"); f = List(4) { "" }; image = null; busy = false
+                            }.addOnFailureListener { busy = false; c.toast("تعذر الحفظ: ${it.message}") }
+                        } catch (e: Exception) { busy = false; c.toast(e.message ?: "تعذر الرفع") }
+                    }
+                }.addOnFailureListener { busy = false; c.toast("سجل دخول المدير تاني") }
+            }
+        }) { Text(if (busy) "جاري الحفظ..." else "حفظ المنتج") }
     }
 }
