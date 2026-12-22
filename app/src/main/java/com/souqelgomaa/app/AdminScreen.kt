@@ -1,4 +1,3 @@
-
 package com.souqelgomaa.app
 
 import androidx.compose.foundation.background
@@ -9,18 +8,21 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private val AdminGreen = Color(0xFF006B4F)
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminScreen(
     onBack: () -> Unit,
@@ -29,21 +31,23 @@ fun AdminScreen(
     var selected by remember { mutableStateOf("الرئيسية") }
 
     val sections = listOf(
-        Triple("المنتجات", "إضافة وتعديل ومراجعة المنتجات", Icons.Default.Inventory),
-        Triple("الأقسام", "تنظيم أقسام المتجر", Icons.Default.Category),
-        Triple("الطلبات", "متابعة الطلبات وحالاتها", Icons.Default.ShoppingBag),
-        Triple("التجار", "إدارة حسابات التجار", Icons.Default.Store),
-        Triple("العملاء", "متابعة حسابات العملاء", Icons.Default.People),
-        Triple("العروض والكوبونات", "إدارة الخصومات والعروض", Icons.Default.LocalOffer),
+        Triple("المنتجات", "إضافة وتعديل ومراجعة المنتجات", Icons.Default.List),
+        Triple("الأقسام", "تنظيم أقسام المتجر", Icons.Default.Home),
+        Triple("الطلبات", "متابعة الطلبات وحالاتها", Icons.Default.ShoppingCart),
+        Triple("التجار", "إدارة حسابات التجار", Icons.Default.Storefront),
+        Triple("العملاء", "متابعة حسابات العملاء", Icons.Default.Person),
+        Triple("العروض والكوبونات", "إدارة الخصومات والعروض", Icons.Default.Star),
         Triple("الإشعارات", "إرسال ومتابعة الإشعارات", Icons.Default.Notifications),
-        Triple("الرسائل والدعم", "خدمة العملاء والرسائل", Icons.Default.SupportAgent),
+        Triple("الرسائل والدعم", "خدمة العملاء والرسائل", Icons.Default.Email),
         Triple("إعدادات المتجر", "إعدادات وتشغيل المتجر", Icons.Default.Settings)
     )
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("إدارة سوق الجمعة", fontWeight = FontWeight.Bold) },
+                title = {
+                    Text("إدارة سوق الجمعة", fontWeight = FontWeight.Bold)
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع")
@@ -87,11 +91,7 @@ fun AdminScreen(
 
             Spacer(Modifier.height(18.dp))
 
-            Text(
-                "لوحة التحكم",
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold
-            )
+            Text("لوحة التحكم", fontSize = 20.sp, fontWeight = FontWeight.Bold)
 
             Spacer(Modifier.height(12.dp))
 
@@ -113,11 +113,7 @@ fun AdminScreen(
 
             Spacer(Modifier.height(22.dp))
 
-            Text(
-                "إدارة المتجر",
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Bold
-            )
+            Text("إدارة المتجر", fontSize = 19.sp, fontWeight = FontWeight.Bold)
 
             Spacer(Modifier.height(10.dp))
 
@@ -143,7 +139,7 @@ fun AdminScreen(
                 shape = RoundedCornerShape(14.dp)
             ) {
                 Text(
-                    "تنبيه أمني: هذه واجهة الإدارة فقط. يجب ربط صلاحيات المدير والتاجر بقواعد Firebase والتحقق من هوية المستخدم قبل السماح بتعديل البيانات.",
+                    "تنبيه أمني: يجب ربط صلاحيات المدير والتاجر بقواعد Firebase والتحقق من هوية المستخدم قبل السماح بتعديل البيانات.",
                     modifier = Modifier.padding(14.dp),
                     color = Color(0xFF765000),
                     fontSize = 13.sp
@@ -180,7 +176,7 @@ private fun StatCard(
 private fun AdminMenuItem(
     title: String,
     subtitle: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     selected: Boolean,
     onClick: () -> Unit
 ) {
@@ -213,7 +209,7 @@ private fun AdminMenuItem(
             }
 
             Icon(
-                Icons.Default.ChevronLeft,
+                Icons.AutoMirrored.Filled.ArrowForward,
                 contentDescription = null,
                 tint = Color.Gray
             )
