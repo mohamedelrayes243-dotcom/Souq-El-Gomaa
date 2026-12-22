@@ -195,7 +195,7 @@ fun App() {
             })
         NavHost(nav, "home", Modifier.padding(pad)) {
             val open = { id: String -> nav.navigate("product/$id") }
-            composable("home") { Home(open) }
+            composable("home") { Home(open) { nav.navigate(it) } }
             composable("cats") {
                 LazyVerticalGrid(GridCells.Fixed(2), contentPadding = PaddingValues(8.dp)) {
                     item(span = { GridItemSpan(maxLineSpan) }) { Big("🛍️ كل المنتجات") { nav.navigate("all") } }
@@ -260,7 +260,7 @@ fun Header(back: (() -> Unit)?, go: (String) -> Unit, home: Boolean) {
 }
 
 @Composable
-fun Home(open: (String) -> Unit) {
+fun Home(open: (String) -> Unit, go: (String) -> Unit) {
     var q by remember { mutableStateOf("") }
     val c = LocalContext.current
     Column {
@@ -269,7 +269,7 @@ fun Home(open: (String) -> Unit) {
             leadingIcon = { Icon(Icons.Filled.Search, null) })
         Grid(Store.products.filter { p ->
             p.name.contains(q.trim(), true) || Store.categories.any { it.id == p.category && it.name.contains(q.trim()) }
-        }, open, header = { Banner() }) {
+        }, open, header = { Column { Banner { go("all") }; Updates(go) } }) {
             Column(Modifier.fillMaxWidth().padding(top = 12.dp).background(Deep).padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("🚚 توصيل للمنزل", color = Color.White)
@@ -387,7 +387,19 @@ fun Account(guest: () -> Unit, orders: () -> Unit) {
     var user by remember { mutableStateOf(auth.currentUser) }
     var email by remember { mutableStateOf("") }
     var pass by remember { mutableStateOf("") }
-    fun done(ok: Boolean) { if (ok) { user = auth.currentUser; c.toast("مرحبًا بك") } else c.toast("راجع البيانات والإنترنت") }
+    var name by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var register by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    fun done(t: com.google.android.gms.tasks.Task<com.google.firebase.auth.AuthResult>) {
+        busy = false
+        if (!t.isSuccessful) return c.toast("تعذر: ${t.exception?.localizedMessage}")
+        user = auth.currentUser
+        if (register) db.collection("customers").document(user!!.uid).set(mapOf(
+            "name" to name.trim(), "phone" to phone.trim(), "email" to email.trim(),
+            "createdAt" to FieldValue.serverTimestamp()), com.google.firebase.firestore.SetOptions.merge())
+        c.toast("مرحبًا بك ${name.trim()}")
+    }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         AsyncImage(LOGO, "الشعار", Modifier.height(110.dp).fillMaxWidth())
         if (user == null) {
@@ -395,11 +407,22 @@ fun Account(guest: () -> Unit, orders: () -> Unit) {
             Field(email, "البريد الإلكتروني") { email = it }
             OutlinedTextField(pass, { pass = it }, Modifier.fillMaxWidth(), label = { Text("كلمة المرور") },
                 visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
-            fun ready() = email.isNotBlank() && pass.length >= 6
-            Button({ if (ready()) auth.signInWithEmailAndPassword(email.trim(), pass).addOnCompleteListener { done(it.isSuccessful) } },
-                Modifier.fillMaxWidth()) { Text("تسجيل الدخول") }
-            OutlinedButton({ if (ready()) auth.createUserWithEmailAndPassword(email.trim(), pass).addOnCompleteListener { done(it.isSuccessful) } },
-                Modifier.fillMaxWidth()) { Text("إنشاء حساب") }
+            if (register) {
+                Field(name, "الاسم") { name = it }
+                Field(phone, "الموبايل") { phone = it }
+            }
+            Button({
+                if (email.isBlank() || pass.length < 6 || (register && name.length < 2)) c.toast("كمّل البيانات (كلمة المرور 6 على الأقل)")
+                else {
+                    busy = true
+                    val task = if (register) auth.createUserWithEmailAndPassword(email.trim(), pass)
+                               else auth.signInWithEmailAndPassword(email.trim(), pass)
+                    task.addOnCompleteListener { done(it) }
+                }
+            }, Modifier.fillMaxWidth(), enabled = !busy) { Text(if (register) "إنشاء الحساب" else "تسجيل الدخول") }
+            OutlinedButton({ register = !register }, Modifier.fillMaxWidth()) {
+                Text(if (register) "عندي حساب" else "إنشاء حساب جديد")
+            }
             TextButton({
                 if (email.isBlank()) c.toast("اكتب الإيميل الأول")
                 else auth.sendPasswordResetEmail(email.trim()).addOnCompleteListener {
@@ -483,14 +506,36 @@ fun Orders() {
 }
 
 @Composable
-fun Banner() {
-    val slides = listOf("🛍️ كل احتياجاتك في مكان واحد", "🍕 أشهى المأكولات", "🚚 توصيل للمنزل", "🏷️ عروض وخصومات")
+fun Banner(shop: () -> Unit) {
+    val c = LocalContext.current
+    val slides = remember { c.assets.list("slides")?.sorted().orEmpty() }
     var i by remember { mutableStateOf(0) }
-    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(3000); i = (i + 1) % slides.size } }
-    Box(Modifier.fillMaxWidth().height(170.dp).padding(6.dp).clip(RoundedCornerShape(20.dp)).background(Green),
-        Alignment.Center) {
-        androidx.compose.animation.Crossfade(i, label = "banner") { n ->
-            Text(slides[n], color = Color.White, fontSize = 22.sp)
+    LaunchedEffect(Unit) { while (slides.size > 1) { kotlinx.coroutines.delay(3500); i = (i + 1) % slides.size } }
+    Box(Modifier.fillMaxWidth().height(230.dp).padding(6.dp).clip(RoundedCornerShape(20.dp)).background(Deep),
+        Alignment.BottomCenter) {
+        androidx.compose.animation.Crossfade(i, animationSpec = androidx.compose.animation.core.tween(900), label = "slides") { n ->
+            if (slides.isNotEmpty()) AsyncImage("file:///android_asset/slides/${slides[n]}", null,
+                Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+        }
+        Button(shop, Modifier.padding(12.dp)) { Text("التسوق الآن") }
+    }
+}
+
+@Composable
+fun Updates(go: (String) -> Unit) {
+    val uid = auth.currentUser?.uid ?: return
+    var counts by remember { mutableStateOf(mapOf<String, Int>()) }
+    DisposableEffect(uid) {
+        val l = listOf("notifications", "messages").map { n ->
+            db.collection(n).whereEqualTo("userId", uid).addSnapshotListener { s, _ ->
+                if (s != null) counts = counts + (n to s.documents.count { it.getBoolean("read") != true })
+            }
+        }
+        onDispose { l.forEach { it.remove() } }
+    }
+    Row(Modifier.fillMaxWidth().padding(6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(Triple("notifications", "🔔 الإشعارات", 0), Triple("messages", "✉️ الرسائل", 0)).forEach { (r, t, _) ->
+            Card(Modifier.weight(1f).clickable { go(r) }) { Text("$t (${counts[r] ?: 0} جديد)", Modifier.padding(14.dp)) }
         }
     }
 }
