@@ -1,0 +1,140 @@
+package com.souqelgomaa.app
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.ListenerRegistration
+
+fun notify(to: String, text: String) {
+    db.collection("notifications").add(mapOf("to" to to, "text" to text, "read" to false,
+        "at" to System.currentTimeMillis(), "by" to auth.currentUser?.uid))
+}
+fun ar(s: String) = mapOf("pending" to "قيد المراجعة", "assigned" to "اتحول للتنفيذ", "shipped" to "في الطريق",
+    "delivered" to "تم التسليم", "waiting" to "في الانتظار", "accepted" to "موافق", "rejected" to "مرفوض")[s] ?: s
+
+object Session {
+    var role by mutableStateOf("customer")
+    var notes by mutableStateOf(listOf<DocumentSnapshot>())
+    private var started = false
+    private val subs = mutableListOf<ListenerRegistration>()
+    fun start() {
+        if (started) return
+        started = true
+        auth.addAuthStateListener { a ->
+            subs.forEach { it.remove() }; subs.clear()
+            role = "customer"; notes = emptyList()
+            val u = a.currentUser ?: return@addAuthStateListener
+            val me = db.collection("users").document(u.uid)
+            me.get().addOnSuccessListener { if (!it.exists()) me.set(mapOf("email" to u.email, "role" to "customer")) }
+            var inbox: ListenerRegistration? = null
+            subs += me.addSnapshotListener { d, _ ->
+                role = d?.getString("role") ?: "customer"
+                inbox?.remove()
+                inbox = db.collection("notifications").whereEqualTo("to", if (role == "admin") "admin" else u.uid)
+                    .addSnapshotListener { s, _ -> if (s != null) notes = s.documents.sortedByDescending { it.num("at") } }
+                    .also { subs += it }
+            }
+        }
+    }
+}
+
+@Composable
+fun Notes() {
+    LazyColumn {
+        if (Session.notes.isEmpty()) item { Text("مفيش إشعارات", Modifier.padding(16.dp)) }
+        items(Session.notes) { n ->
+            ListItem(headlineContent = { Text(n.text("text")) }, trailingContent = {
+                if (n.getBoolean("read") != true) TextButton({ n.reference.update("read", true) }) { Text("تم") }
+            })
+        }
+    }
+}
+
+@Composable
+fun Work() {
+    val role = Session.role
+    val uid = auth.currentUser?.uid ?: return
+    var orders by remember { mutableStateOf(listOf<DocumentSnapshot>()) }
+    var staff by remember { mutableStateOf(listOf<DocumentSnapshot>()) }
+    DisposableEffect(role) {
+        val col = db.collection("orders")
+        val q = when (role) {
+            "admin" -> col
+            "courier" -> col.whereEqualTo("courierId", uid)
+            "merchant" -> col.whereArrayContains("merchantIds", uid)
+            else -> null
+        }
+        val a = q?.addSnapshotListener { s, _ -> if (s != null) orders = s.documents.sortedByDescending { it.text("code") } }
+        val b = if (role == "admin") db.collection("users").whereIn("role", listOf("merchant", "courier"))
+            .addSnapshotListener { s, _ -> if (s != null) staff = s.documents } else null
+        onDispose { a?.remove(); b?.remove() }
+    }
+    LazyColumn(contentPadding = PaddingValues(8.dp)) {
+        items(orders, key = { it.id }) { o -> OrderCard(o, role, uid, staff) }
+    }
+}
+
+@Composable
+fun OrderCard(o: DocumentSnapshot, role: String, uid: String, staff: List<DocumentSnapshot>) {
+    val c = LocalContext.current
+    val code = o.text("code")
+    val status = o.text("status")
+    val m = o.get("mstate") as? Map<*, *> ?: emptyMap<Any, Any>()
+    val cs = o.text("courierState")
+    var merchants by remember { mutableStateOf(setOf<String>()) }
+    var courier by remember { mutableStateOf("") }
+    fun fail() = c.toast("تعذر تنفيذ العملية")
+    fun answer(field: String, v: String) {
+        o.reference.update(field, v).addOnSuccessListener {
+            notify("admin", "${if (role == "courier") "المندوب" else "التاجر"}: ${ar(v)} على الطلب $code")
+        }.addOnFailureListener { fail() }
+    }
+    fun move(s: String) {
+        o.reference.update("status", s).addOnSuccessListener {
+            notify("admin", "الطلب $code: ${ar(s)}"); notify(o.text("userId"), "طلبك $code: ${ar(s)}")
+        }.addOnFailureListener { fail() }
+    }
+    Card(Modifier.fillMaxWidth().padding(6.dp)) {
+        Column(Modifier.padding(12.dp)) {
+            Text("$code — ${ar(status)} — ${o.text("total")} ج.م")
+            (o.get("items") as? List<*>)?.forEach { val i = it as Map<*, *>; Text("• ${i["name"]} × ${i["qty"]} (${i["price"]} ج.م)") }
+            if (role != "merchant") Text("${o.text("name")} | ${o.text("phone")}\n${o.text("governorate")} ${o.text("city")} ${o.text("address")}")
+            if (role == "admin" && m.isNotEmpty()) {
+                Text("المندوب: ${ar(cs)}")
+                m.forEach { (k, v) -> Text("${staff.find { it.id == k }?.text("email") ?: "تاجر"}: ${ar("$v")}") }
+            }
+            if (role == "admin" && (status == "pending" || status == "assigned")) {
+                staff.forEach { s ->
+                    val isCourier = s.text("role") == "courier"
+                    FilterChip(selected = if (isCourier) courier == s.id else s.id in merchants,
+                        onClick = { if (isCourier) courier = s.id else merchants = if (s.id in merchants) merchants - s.id else merchants + s.id },
+                        label = { Text((if (isCourier) "مندوب: " else "تاجر: ") + s.text("email")) })
+                }
+                Button({
+                    o.reference.update(mapOf("status" to "assigned", "courierId" to courier, "courierState" to "waiting",
+                        "merchantIds" to merchants.toList(), "mstate" to merchants.associateWith { "waiting" },
+                        "assignedAt" to FieldValue.serverTimestamp())).addOnSuccessListener {
+                        (merchants + courier).forEach { notify(it, "طلب جديد $code مستني موافقتك") }
+                        notify(o.text("userId"), "طلبك $code اتحول للتنفيذ")
+                    }.addOnFailureListener { fail() }
+                }, enabled = courier.isNotEmpty() && merchants.isNotEmpty()) { Text("تحويل الطلب") }
+            }
+            val field = if (role == "courier") "courierState" else "mstate.$uid"
+            val mine = if (role == "courier") cs else m[uid]
+            if (role != "admin" && status == "assigned" && mine == "waiting") Row {
+                Button({ answer(field, "accepted") }) { Text("موافقة") }
+                OutlinedButton({ answer(field, "rejected") }) { Text("رفض") }
+            }
+            if (role == "courier" && status == "assigned" && cs == "accepted" && m.values.all { it == "accepted" })
+                Button({ move("shipped") }) { Text("استلمت وخرجت للتوصيل") }
+            if (role == "courier" && status == "shipped") Button({ move("delivered") }) { Text("تم التسليم") }
+        }
+    }
+}
+
