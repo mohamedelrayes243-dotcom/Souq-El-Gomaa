@@ -52,11 +52,11 @@ fun AdminScreen() {
         }
         return
     }
-    val tabs = listOf("الإحصائيات", "الطلبات", "المنتجات", "العملاء", "الإشعارات", "➕ منتج", "الأقسام", "الكوبونات", "الخصومات", "الموافقات", "التقارير", "الانضمام", "طلبات التوصيل", "📢 الإعلانات")
+    val tabs = listOf("الإحصائيات", "الطلبات", "المنتجات", "العملاء", "الإشعارات", "➕ منتج", "الأقسام", "الكوبونات", "الخصومات", "الموافقات", "التقارير", "الانضمام", "طلبات التوصيل", "📢 الإعلانات", "🛵 موافقة المناديب", "💬 المحادثات")
     var tab by remember { mutableStateOf(0) }
     var data by remember { mutableStateOf(mapOf<String, List<DocumentSnapshot>>()) }
     DisposableEffect(Unit) {
-        val listeners = listOf("orders", "products", "customers", "categories", "coupons", "requests", "staff", "deliveryRequests").map { name ->
+        val listeners = listOf("orders", "products", "customers", "categories", "coupons", "requests", "staff", "deliveryRequests", "couriers", "chats").map { name ->
             db.collection(name).addSnapshotListener { s, _ -> if (s != null) data = data + (name to s.documents) }
         }
         onDispose { listeners.forEach { it.remove() } }
@@ -73,18 +73,23 @@ fun AdminScreen() {
 
     fun pending(name: String) = data[name].orEmpty().filter { it.text("status") == "pending" }
     val waiting = mapOf(1 to pending("orders").size, 9 to pending("requests").size,
-        11 to pending("staff").size, 12 to pending("deliveryRequests").size)
+        11 to pending("staff").size,
+        14 to pending("couriers").size + data["orders"].orEmpty().count { it.text("claimId").isNotEmpty() && it.text("courierId").isEmpty() },
+        15 to data["chats"].orEmpty().groupBy { it.text("userId") }.values.count { thread -> lastMessage(thread).text("from") == "customer" })
 
     Column {
         if (waiting.values.sum() > 0) Text("🔔 عندك ${waiting.values.sum()} حاجة مستنية موافقتك",
             Modifier.padding(10.dp), color = MaterialTheme.colorScheme.primary)
         Row(Modifier.horizontalScroll(rememberScrollState())) {
             tabs.forEachIndexed { i, t ->
+                if (i == 12) return@forEachIndexed
                 val n = waiting[i] ?: 0
                 FilterChip(tab == i, { tab = i }, { Text(if (n > 0) "$t ($n)" else t) }, Modifier.padding(4.dp))
             }
         }
-        LazyColumn(contentPadding = PaddingValues(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (tab == 14) CourierAdmin()
+        else if (tab == 15) ManagerChats(db)
+        else LazyColumn(contentPadding = PaddingValues(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when (tab) {
                 5 -> item { AddProduct(auth, db) }
                 6 -> item { SouqCategories(auth, db) }
