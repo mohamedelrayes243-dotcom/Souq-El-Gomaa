@@ -68,7 +68,9 @@ val auth get() = FirebaseAuth.getInstance()
 
 data class Product(val id: String, val name: String, val image: String, val category: String,
                    val description: String, val price: Double, val sale: Double,
-                   val extra: Map<String, String> = emptyMap())
+                   val extra: Map<String, String> = emptyMap(),
+                   val merchantId: String = "",
+                   val offerRate: Double? = null)
 data class Category(val id: String, val name: String, val icon: String, val parent: String, val image: String = "")
 
 fun DocumentSnapshot.num(k: String) = get(k)?.toString()?.toDoubleOrNull() ?: 0.0
@@ -85,7 +87,8 @@ fun product(d: DocumentSnapshot): Product {
     val sale = if (!on) price else if (d.text("discountType") == "fixed") price - v else price * (1 - v / 100)
     return Product(d.id, d.text("name"), d.text("imageUrl").ifEmpty { d.text("image") },
         d.text("categoryId"), d.text("description"), price, Math.round(sale.coerceIn(0.0, maxOf(price, 0.0)) * 100) / 100.0,
-        listOf("categoryName", "brand", "rating", "stock", "specifications", "details", "restaurantId").associateWith { d.text(it) })
+        listOf("categoryName", "brand", "rating", "stock", "specifications", "details", "restaurantId").associateWith { d.text(it) }, d.text("merchantId"),
+        d.get("offerRate")?.toString()?.toDoubleOrNull()?.takeIf { d.getTimestamp("offerEndAt")?.toDate()?.after(now) == true })
 }
 
 object Store {
@@ -172,8 +175,8 @@ class MainActivity : ComponentActivity() {
                         LinearProgressIndicator(progress = { progress }, color = Gold,
                             modifier = Modifier.padding(32.dp).fillMaxWidth())
                     } else App()
-                    if (!splash && Config.shows("ai")) AssistantBubble()
-                    if (!splash && Config.shows("chat")) ChatBubble()
+                    if (!splash && userRole == "customer" && Config.shows("ai")) AssistantBubble()
+                    if (!splash && userRole == "customer" && Config.shows("chat")) ChatBubble()
                   }
                 }
             }
@@ -185,12 +188,22 @@ class MainActivity : ComponentActivity() {
 fun App() {
     val nav = rememberNavController()
     val route = nav.currentBackStackEntryAsState().value?.destination?.route ?: "home"
-    val tabs = listOf(Triple("home", "الرئيسية", "🏠"), Triple("cats", "الأقسام", "🗂️"),
+    WatchRole()
+    val customer = userRole == "customer"
+    val tabs = if (!customer) listOfNotNull(
+        when (userRole) {
+            "admin" -> Triple("admin_panel", "لوحة المدير", "👑")
+            "merchant" -> Triple("merchant", "متجري", "🏪")
+            "courier" -> Triple("courier", "توصيلاتي", "🛵")
+            else -> null
+        }, Triple("settings", "الإعدادات", "⚙️")) else listOf(Triple("home", "الرئيسية", "🏠"), Triple("cats", "الأقسام", "🗂️"),
         Triple("favs", "المفضلة", "♡"), Triple("cart", "السلة", "🛒"),
-        Triple("admin", "الإدارة", "🛠️"), Triple("settings", "الإعدادات", "⚙️"))
+        Triple("settings", "الإعدادات", "⚙️"))
     val c = LocalContext.current
     fun go(r: String) {
         if (r.startsWith("http") || r.startsWith("tel:")) c.view(r)
+        else if (!customer && r in listOf("home", "cats", "all", "food", "cart", "favs", "orders"))
+            nav.navigate(homeFor(userRole)) { popUpTo(0) }
         else if (r in listOf("cart", "favs", "orders", "notifications", "messages", "admin")) sheet = r
         else if (r == "home") { nav.popBackStack("home", false) }
         else nav.navigate(r) { popUpTo("home"); launchSingleTop = true }
@@ -203,7 +216,7 @@ fun App() {
         },
         bottomBar = {
             NavigationBar {
-                tabs.filter { it.first == "admin" || it.first == "settings" || Config.shows("tab:${it.first}") }.forEach { (r, baseLabel, baseIcon) ->
+                tabs.filter { !customer || it.first == "settings" || Config.shows("tab:${it.first}") }.forEach { (r, baseLabel, baseIcon) ->
                     val label = Config.t("tab:$r", baseLabel)
                     val icon = Config.t("icon:tab:$r", baseIcon)
                     val count = if (r == "cart") Store.cart.size else if (r == "favs") Store.favs.size else 0
@@ -247,6 +260,14 @@ fun App() {
                         }
                     }
                 }
+            }
+        }
+        LaunchedEffect(userRole) {
+            if (userRole != "loading") {
+                sheet = null
+                kotlinx.coroutines.yield()
+                if (nav.currentDestination?.route != "me" || userRole != "customer")
+                    nav.navigate(homeFor(userRole)) { popUpTo(0) }
             }
         }
         NavHost(nav, "home", Modifier.padding(pad)) {
@@ -361,6 +382,7 @@ fun Home(open: (String) -> Unit, go: (String) -> Unit) {
     val c = LocalContext.current
     Column {
         if (Config.shows("search")) SouqSearch(q) { q = it }
+        CustomerStrip { go("orders") }
         Grid(Store.products.filter { it.extra["restaurantId"].isNullOrEmpty() }.filter { p ->
             p.name.contains(q.trim(), true) || Store.categories.any { it.id == p.category && it.name.contains(q.trim()) }
         }, open, header = { SouqSections(open, go) }) {
@@ -586,7 +608,7 @@ fun Account(guest: () -> Unit, orders: () -> Unit) {
             OutlinedButton(guest, Modifier.fillMaxWidth()) { Text("المتابعة كزائر") }
         } else {
             Text("مرحبًا ${user?.email}")
-            Button(orders, Modifier.fillMaxWidth()) { Text("طلباتي") }
+            if (userRole == "customer") Button(orders, Modifier.fillMaxWidth()) { Text("طلباتي") }
             OutlinedButton({ auth.signOut(); user = null }, Modifier.fillMaxWidth()) { Text("تسجيل الخروج") }
         }
     }
@@ -598,29 +620,57 @@ fun Checkout(done: () -> Unit) {
     var f by remember { mutableStateOf(List(5) { "" }) }
     var location by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var area by remember { mutableStateOf("") }
+    var pay by remember { mutableStateOf("استلام نقدي") }
+    var proof by remember { mutableStateOf("") }
+    val owners = liveDocs("owners") { db.collection("restaurants") }.associate { it.id to it.text("merchantId") }
+    fun owner(p: Product) = p.merchantId.ifEmpty { owners[p.extra["restaurantId"]].orEmpty() }
+    val fees = liveDocs("fees") { db.collection("settings") }.find { it.id == "fees" }
+    val delivery = fees?.num("delivery") ?: 0.0
+    val pickProof = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) runCatching { imageData(c, uri) }.onSuccess { proof = it }.onFailure { c.toast("تعذر قراءة الصورة") }
+    }
     val labels = listOf("الاسم", "الموبايل", "المحافظة", "المدينة", "العنوان")
     LazyColumn(contentPadding = PaddingValues(16.dp)) {
         item {
             labels.forEachIndexed { i, l -> Field(f[i], l) { v -> f = f.toMutableList().also { it[i] = v } } }
+            AreaPicker(area) { area = it }
+            Text("طريقة الدفع")
+            Row(Modifier.horizontalScroll(rememberScrollState())) {
+                listOf("استلام نقدي", "فودافون كاش / محفظة", "إنستاباي").forEach { m ->
+                    FilterChip(pay == m, { pay = m; proof = "" }, { Text(m) }, Modifier.padding(2.dp))
+                }
+            }
+            val target = fees?.text(if (pay == "إنستاباي") "instapay" else "wallet").orEmpty()
+            if (pay != "استلام نقدي") {
+                Text("حوّل على: ${target.ifEmpty { "غير متاح حاليًا" }}")
+                Big(if (proof.isEmpty()) "📷 ارفع صورة التحويل" else "✅ تم اختيار الصورة") { pickProof.launch("image/*") }
+            }
+            Text("التوصيل: $delivery ج.م")
+            Text("المطلوب: ${"%.2f".format(Store.total() - Store.discount() + delivery)} ج.م", fontSize = 20.sp)
             LocationButton(location) { location = it }
             Button({
                 val user = auth.currentUser
                 val lines = Store.lines()
-                if (user == null || lines.isEmpty() || f[0].length < 2 || f[1].length < 8 || f[3].length < 2 || f[4].length < 5) {
+                if (user == null || lines.isEmpty() || f[0].length < 2 || f[1].length < 8 || f[3].length < 2 || f[4].length < 5 || area.isEmpty() ||
+                    (pay != "استلام نقدي" && (proof.isEmpty() || target.isEmpty()))) {
                     c.toast("كمّل البيانات")
                 } else {
                     busy = true
-                    db.collection("orders").add(mapOf(
+                    sendOrder(mapOf(
                         "code" to "SH${System.currentTimeMillis()}", "userId" to user.uid, "customerEmail" to (user.email ?: ""),
                         "name" to f[0], "phone" to f[1], "governorate" to f[2], "city" to f[3], "address" to f[4], "landmark" to location,
-                        "pay" to "الدفع عند الاستلام", "total" to Store.total() - Store.discount(), "subtotal" to Store.total(),
+                        "pay" to pay, "transferRef" to proof, "deliveryFee" to delivery,
+                        "total" to Store.total() - Store.discount() + delivery, "subtotal" to Store.total(),
                         "coupon" to (if (Store.discount() > 0) Store.coupon?.text("code") else null),
                         "couponDiscount" to Store.discount(),
-                        "items" to lines.map { (p, n) -> mapOf("id" to p.id, "name" to p.name, "price" to p.sale, "qty" to n, "quantity" to n) },
+                        "items" to lines.map { (p, n) -> mapOf("id" to p.id, "name" to p.name, "price" to p.sale, "qty" to n, "quantity" to n,
+                            "merchantId" to owner(p), "offerRate" to p.offerRate) },
                         "date" to java.text.DateFormat.getDateTimeInstance().format(Date()), "status" to "pending",
                         "createdAt" to FieldValue.serverTimestamp()
-                    )).addOnSuccessListener { lines.forEach { Store.qty(it.first.id, 0) }; c.toast("تم إرسال طلبك"); Store.coupon = null; done() }
-                        .addOnFailureListener { busy = false; c.toast("تعذر إرسال الطلب") }
+                    ), area, lines.map { owner(it.first) }.filter { it.isNotEmpty() }.distinct(),
+                        { lines.forEach { Store.qty(it.first.id, 0) }; c.toast("تم إرسال طلبك"); Store.coupon = null; done() },
+                        { busy = false; c.toast("تعذر إرسال الطلب") })
                 }
             }, Modifier.fillMaxWidth(), enabled = !busy) { Text("تأكيد الطلب") }
         }
@@ -646,7 +696,7 @@ fun Orders(shop: () -> Unit) {
         items(list) { o ->
             var show by remember { mutableStateOf(false) }
             val steps = listOf("pending" to "قيد المراجعة", "confirmed" to "تم التأكيد",
-                "preparing" to "جاري التجهيز", "shipped" to "في الطريق", "delivered" to "تم التسليم")
+                "preparing" to "تم القبول وجاري التجهيز", "ready" to "الأوردر جاهز", "shipped" to "في الطريق", "delivered" to "تم التسليم")
             val at = steps.indexOfFirst { it.first == o.text("status") }
             val label = if (at >= 0) steps[at].second else if (o.text("status") == "cancelled") "ملغي" else o.text("status")
             Card(Modifier.fillMaxWidth().padding(8.dp).clickable { show = !show }) {
