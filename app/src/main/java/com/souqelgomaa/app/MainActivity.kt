@@ -58,7 +58,8 @@ val Gold = Color(0xFFD4A62A)
 const val WEB_CLIENT_ID = "541725943499-5srdv2hqg8kp6eo040ra1raa3tuvqc5j.apps.googleusercontent.com"
 var dark by mutableStateOf(false)
 var sheet by mutableStateOf<String?>(null)
-fun addToCart(p: Product) { Store.qty(p.id, (Store.cart[p.id] ?: 0) + 1); sheet = "cart" }
+fun addToCart(p: Product) { Store.qty(p.id, (Store.cart[p.id] ?: 0) + 1); added++ }
+var added by mutableStateOf(0)
 fun Context.view(url: String) = runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     .onFailure { toast("مفيش تطبيق يفتح الرابط") }
 
@@ -84,7 +85,7 @@ fun product(d: DocumentSnapshot): Product {
     val sale = if (!on) price else if (d.text("discountType") == "fixed") price - v else price * (1 - v / 100)
     return Product(d.id, d.text("name"), d.text("imageUrl").ifEmpty { d.text("image") },
         d.text("categoryId"), d.text("description"), price, Math.round(sale.coerceIn(0.0, maxOf(price, 0.0)) * 100) / 100.0,
-        listOf("categoryName", "brand", "rating", "stock", "specifications", "details").associateWith { d.text(it) })
+        listOf("categoryName", "brand", "rating", "stock", "specifications", "details", "merchantId").associateWith { d.text(it) })
 }
 
 object Store {
@@ -169,7 +170,10 @@ class MainActivity : ComponentActivity() {
                         LinearProgressIndicator(progress = { progress }, color = Gold,
                             modifier = Modifier.padding(32.dp).fillMaxWidth())
                     } else App()
-                    if (!splash) LightBubble(Modifier.align(Alignment.CenterStart))
+                    if (!splash) {
+                        Floating("🤖", "المساعد الذكي", Alignment.CenterStart) { Assistant() }
+                        Floating("💬", "المحادثة مع المدير", Alignment.CenterEnd, unread("messages")) { SouqChat() }
+                    }
                   }
                 }
             }
@@ -182,14 +186,15 @@ fun App() {
     val nav = rememberNavController()
     val route = nav.currentBackStackEntryAsState().value?.destination?.route ?: "home"
     val tabs = listOf(Triple("home", "الرئيسية", "🏠"), Triple("cats", "الأقسام", "🗂️"),
-        Triple("favs", "المفضلة", "❤️"), Triple("admin", "الإدارة", "⚙️"),
-        Triple("me", "حسابي", "👤"))
+        Triple("favs", "المفضلة", "❤️"), Triple("cart", "السلة", "🛒"),
+        Triple("admin", "الإدارة", "⚙️"))
     val c = LocalContext.current
     fun go(r: String) {
         if (r in listOf("cart", "favs", "orders", "notifications", "messages", "admin")) sheet = r
         else nav.navigate(r) { popUpTo("home") { saveState = true }; launchSingleTop = true; restoreState = true }
     }
     val pending = adminPending()
+    LaunchedEffect(added) { if (added > 0) c.toast("تمت إضافة الطلب للسلة") }
     Scaffold(
         topBar = {
             Header(back = if (tabs.none { it.first == route }) ({ nav.popBackStack(); Unit }) else null,
@@ -199,7 +204,7 @@ fun App() {
         bottomBar = {
             NavigationBar {
                 tabs.forEach { (r, label, icon) ->
-                    val count = if (r == "admin") pending else if (r == "favs") Store.favs.size else 0
+                    val count = if (r == "admin") pending else if (r == "favs") Store.favs.size else if (r == "cart") Store.cart.size else 0
                     NavigationBarItem(selected = route == r, onClick = { go(r) }, label = { Text(label) },
                         icon = { BadgedBox(badge = { if (count > 0) Badge { Text("$count") } }) { Text(icon, fontSize = 22.sp) } })
                 }
@@ -207,12 +212,12 @@ fun App() {
         }
     ) { pad ->
         val popup = sheet
-        if (popup != null && (popup.startsWith("product:") || popup in listOf("cart", "notifications", "messages", "assistant"))) {
+        if (popup != null && (popup.startsWith("product:") || popup in listOf("cart", "notifications", "messages", "chat"))) {
             val p = Store.products.find { it.id == popup.substringAfter(":") }
-            val title = when (popup) { "assistant" -> "🤖 المساعد الذكي"; "cart" -> "سلة المشتريات"; "notifications" -> "🔔 الإشعارات"; "messages" -> "✉️ الرسائل"; else -> p?.name ?: "" }
+            val title = when (popup) { "chat" -> "💬 المحادثة مع المدير"; "cart" -> "سلة المشتريات"; "notifications" -> "🔔 الإشعارات"; "messages" -> "✉️ الرسائل"; else -> p?.name ?: "" }
             Popup(title, { sheet = null }) {
                 when (popup) {
-                    "assistant" -> Assistant()
+                    "chat" -> SouqChat()
                     "cart" -> Cart {
                         sheet = null
                         nav.navigate(if (auth.currentUser == null) "me" else "checkout")
@@ -229,14 +234,16 @@ fun App() {
                 Box(Modifier.fillMaxWidth().fillMaxHeight(if (name == "admin") 0.5f else 0.85f)) {
                     fun move(r: String) { sheet = null; go(r) }
                     when {
+                        name == "settings" -> SouqSettingsPage { move(it) }
                         name == "favs" -> Grid(Store.products.filter { it.id in Store.favs }, { sheet = "product:$it" })
                         name == "orders" -> Orders { move("all") }
                         else -> Column(Modifier.padding(16.dp)) {
                             Text("الإدارة", fontSize = 22.sp)
                             Big("👑 المدير") { move("admin_panel") }
-                            Big("🛍️ التاجر") { c.view(SITE + "admin.html?role=merchant") }
+                            Big("🛍️ التاجر") { move("merchant") }
                             Big("🛵 المندوب") { move("courier") }
                             Big("🛵 المناديب") { move("courierAdmin") }
+                            Big("💰 الداشبورد وكشف الحساب") { move("accounts") }
                             Big("📋 طلبات ورسائل وعملاء (المدير)" + if (pending > 0) "  🔴 $pending" else "") { move("admin_extra") }
                         }
                     }
@@ -267,6 +274,8 @@ fun App() {
             composable("all") { Grid(Store.products, open) }
             composable("admin_panel") { AdminScreen() }
             composable("admin_extra") { AdminExtra() }
+            composable("merchant") { MerchantScreen { go("me") } }
+            composable("accounts") { Accounts() }
             composable("courier") { CourierScreen() }
             composable("courierAdmin") { CourierAdmin() }
             composable("food") {
@@ -300,18 +309,18 @@ fun Header(back: (() -> Unit)?, go: (String) -> Unit, route: String) {
     Column(Modifier.fillMaxWidth().background(Green).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (back != null) IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع", tint = Color.White) }
-            Text("سوق الجمعة", Modifier.weight(1f), color = Color.White, fontSize = 22.sp)
-            IconButton({ sheet = "assistant" }) { Text("🤖", fontSize = 20.sp) }
+            val user = auth.currentUser
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.clickable { go("me") }.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (user?.photoUrl != null) AsyncImage(user.photoUrl, "صورتي",
+                        Modifier.size(32.dp).clip(androidx.compose.foundation.shape.CircleShape), contentScale = ContentScale.Crop)
+                    else Text("👤", fontSize = 22.sp)
+                    Text(" حسابي", color = Color.White, fontSize = 18.sp)
+                }
+                TextButton({ sheet = "settings" }) { Text("⋮", color = Color.White, fontSize = 24.sp) }
+            }
             IconButton({ go("notifications") }) { val n = unread("notifications"); BadgedBox({ if (n > 0) Badge { Text("$n") } }) { Text("🔔", fontSize = 20.sp) } }
             IconButton({ go("messages") }) { val n = unread("messages"); BadgedBox({ if (n > 0) Badge { Text("$n") } }) { Text("✉️", fontSize = 20.sp) } }
-        }
-        Row(Modifier.fillMaxWidth().padding(6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-            listOf("me" to "👤 حسابي", "cart" to "🛒 السلة").forEach { (r, t) ->
-                BadgedBox(badge = { if (r == "cart" && Store.cart.isNotEmpty()) Badge { Text("${Store.cart.size}") } }) {
-                    Button({ go(r) }, shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Deep)) { Text(t) }
-                }
-            }
         }
         if (strip.any { it.first == route }) Row(Modifier.fillMaxWidth()) {
             strip.forEach { (r, t, icon) ->
@@ -329,28 +338,11 @@ fun Header(back: (() -> Unit)?, go: (String) -> Unit, route: String) {
 @Composable
 fun Home(open: (String) -> Unit, go: (String) -> Unit) {
     var q by remember { mutableStateOf("") }
-    var sort by remember { mutableStateOf("الكل") }
     val c = LocalContext.current
     Column {
-        OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(10.dp), singleLine = true,
-            shape = RoundedCornerShape(16.dp), placeholder = { Text("ابحث عن منتج، ماركة أو قسم...") },
-            leadingIcon = { Icon(Icons.Filled.Search, null) },
-            trailingIcon = { val focus = androidx.compose.ui.platform.LocalFocusManager.current
-                Row { VoiceButton { q = it }; TextButton({ focus.clearFocus() }) { Text("بحث") } } })
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
-            listOf("الكل", "العروض", "الأرخص", "الأغلى").forEach { k ->
-                FilterChip(sort == k, { sort = k }, { Text(k) }, Modifier.padding(3.dp))
-            }
-        }
+        SouqSearch(q) { q = it }
         Grid(Store.products.filter { p ->
             p.name.contains(q.trim(), true) || Store.categories.any { it.id == p.category && it.name.contains(q.trim()) }
-        }.let { list ->
-            when (sort) {
-                "العروض" -> list.filter { it.sale < it.price }
-                "الأرخص" -> list.sortedBy { it.sale }
-                "الأغلى" -> list.sortedByDescending { it.sale }
-                else -> list
-            }
         }, open, header = { Column {
             Banner { go("all") }
             Food { go("food") }
@@ -581,6 +573,7 @@ fun Checkout(done: () -> Unit) {
     var f by remember { mutableStateOf(List(5) { "" }) }
     var location by remember { mutableStateOf("") }
     var insta by remember { mutableStateOf(false) }
+    var voda by remember { mutableStateOf(false) }
     var proof by remember { mutableStateOf("") }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) proof = shrink(c, uri)
@@ -593,7 +586,8 @@ fun Checkout(done: () -> Unit) {
             LocationButton(location) { location = it }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(!insta, { insta = false }, { Text("💵 كاش عند الاستلام") })
-                FilterChip(insta, { insta = true }, { Text("📲 إنستا باي") })
+                FilterChip(insta && !voda, { insta = true; voda = false }, { Text("📲 إنستا باي") })
+                FilterChip(insta && voda, { insta = true; voda = true }, { Text("📱 فودافون كاش") })
             }
             if (insta) {
                 Text("حوّل على 01008409868 وارفع صورة التحويل")
@@ -610,10 +604,11 @@ fun Checkout(done: () -> Unit) {
                     db.collection("orders").add(mapOf(
                         "code" to "SH${System.currentTimeMillis()}", "userId" to user.uid, "customerEmail" to (user.email ?: ""),
                         "name" to f[0], "phone" to f[1], "governorate" to f[2], "city" to f[3], "address" to f[4], "landmark" to location,
-                        "pay" to if (insta) "إنستا باي" else "الدفع عند الاستلام", "transferRef" to if (insta) proof else "", "total" to Store.total() - Store.discount(), "subtotal" to Store.total(),
+                        "pay" to if (insta) (if (voda) "فودافون كاش" else "إنستا باي") else "الدفع عند الاستلام", "transferRef" to if (insta) proof else "", "total" to Store.total() - Store.discount(), "subtotal" to Store.total(),
                         "coupon" to (if (Store.discount() > 0) Store.coupon?.text("code") else null),
                         "couponDiscount" to Store.discount(),
-                        "items" to lines.map { (p, n) -> mapOf("id" to p.id, "name" to p.name, "price" to p.sale, "qty" to n, "quantity" to n) },
+                        "items" to lines.map { (p, n) -> mapOf("id" to p.id, "name" to p.name, "price" to p.sale, "qty" to n, "quantity" to n, "merchantId" to (p.extra["merchantId"] ?: "")) },
+                        "merchantIds" to lines.mapNotNull { it.first.extra["merchantId"]?.ifEmpty { null } }.distinct(),
                         "date" to java.text.DateFormat.getDateTimeInstance().format(Date()), "status" to "pending",
                         "createdAt" to FieldValue.serverTimestamp()
                     )).addOnSuccessListener { lines.forEach { Store.qty(it.first.id, 0) }; c.toast("تم إرسال طلبك"); Store.coupon = null; done() }
