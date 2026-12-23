@@ -70,7 +70,7 @@ fun ManagerCustomers(customers: List<DocumentSnapshot>, staff: List<DocumentSnap
         val docs = listOfNotNull(customers.find { it.id == id }, staff.find { it.id == id }, couriers.find { it.id == id })
         fun first(key: String) = docs.map { it.text(key) }.firstOrNull { it.isNotBlank() }.orEmpty()
         val kind = when {
-            id == ADMIN -> "المدير"
+            id == ADMIN_ID -> "المدير"
             staff.any { it.id == id && it.text("role") == "merchant" && it.text("status") == "approved" } -> "تاجر"
             couriers.any { it.id == id && it.text("status") == "approved" } -> "مندوب"
             else -> "عميل"
