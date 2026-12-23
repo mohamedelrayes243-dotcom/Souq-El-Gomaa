@@ -50,7 +50,7 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import java.util.Date
 
-val Green = Color(0xFF006B4F)
+var Green by mutableStateOf(Color(0xFF006B4F))
 const val SITE = "https://mohamedelrayes243-dotcom.github.io/Sharkia-Shopping/"
 const val LOGO = "file:///android_asset/logo.png"
 val Deep = Color(0xFF063D2E)
@@ -103,6 +103,7 @@ object Store {
         db.collection("products").whereEqualTo("active", true).addSnapshotListener { s, _ ->
             if (s != null) products = s.documents.map(::product)
         }
+        Config.start()
         db.collection("categories").whereEqualTo("active", true).addSnapshotListener { s, _ ->
             if (s != null) categories = s.documents.map { Category(it.id, it.text("name"), it.text("icon"), it.text("parentId")) }
         }
@@ -163,8 +164,8 @@ class MainActivity : ComponentActivity() {
                     LaunchedEffect(Unit) { for (i in 1..100) { kotlinx.coroutines.delay(50); progress = i / 100f }; splash = false }
                     if (splash) Column(Modifier.fillMaxSize().background(Green),
                         verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                        AsyncImage(LOGO, "الشعار", Modifier.size(140.dp).clip(RoundedCornerShape(28.dp)).background(Color.White))
-                        Text("سوق الجمعة", color = Color.White, fontSize = 30.sp, modifier = Modifier.padding(16.dp))
+                        AsyncImage(Config.logo, "الشعار", Modifier.size(140.dp).clip(RoundedCornerShape(28.dp)).background(Color.White))
+                        Text(Config.name, color = Color.White, fontSize = 30.sp, modifier = Modifier.padding(16.dp))
                         Text("Souq El Gomaa", color = Color.White)
                         LinearProgressIndicator(progress = { progress }, color = Gold,
                             modifier = Modifier.padding(32.dp).fillMaxWidth())
@@ -355,24 +356,20 @@ fun Home(open: (String) -> Unit, go: (String) -> Unit) {
         SouqSearch(q) { q = it }
         Grid(Store.products.filter { p ->
             p.name.contains(q.trim(), true) || Store.categories.any { it.id == p.category && it.name.contains(q.trim()) }
-        }, open, header = { Column {
-            Banner { go("all") }
-            Food { go("food") }
-            Text("المنتجات", Modifier.padding(12.dp), fontSize = 22.sp)
-        } }) {
+        }, open, header = { SouqSections(open, go) }) {
             var about by remember { mutableStateOf(false) }
             if (about) AlertDialog(onDismissRequest = { about = false }, title = { Text("عن المتجر") },
-                text = { Text("سوق الجمعة: كل احتياجاتك في مكان واحد مع توصيل للمنزل.") },
+                text = { Text(Config.about) },
                 confirmButton = { TextButton({ about = false }) { Text("إغلاق") } })
             Column(Modifier.fillMaxWidth().padding(top = 12.dp).background(Deep).padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("🚚 توصيل للمنزل", color = Color.White)
                 Text("خدمة العملاء", color = Color.White, fontSize = 20.sp, modifier = Modifier.padding(8.dp))
-                Big("اتصال: 01008409868") { c.view("tel:01008409868") }
-                Big("واتساب: 01008409868") { c.view("https://wa.me/2001008409868") }
-                Big("اتصال: 0553839105") { c.view("tel:0553839105") }
+                Big("اتصال: ${Config.phone}") { c.view("tel:${Config.phone}") }
+                Big("واتساب: ${Config.whatsapp}") { c.view("https://wa.me/2${Config.whatsapp}") }
+                Big("اتصال: ${Config.landline}") { c.view("tel:${Config.landline}") }
             Service("🚚", "توصيل للمنزل", "تسوق من مكانك بسهولة") { go("all") }
-            Service("💬", "خدمة العملاء", "أرقام التواصل") { c.view("https://wa.me/2001008409868") }
+            Service("💬", "خدمة العملاء", "أرقام التواصل") { c.view("https://wa.me/2${Config.whatsapp}") }
                 Big("عن المتجر") { about = true }
                 Text("© 2026 Souq El Gomaa — سوق الجمعة", color = Color.White)
             }
@@ -547,7 +544,7 @@ fun Account(guest: () -> Unit, orders: () -> Unit) {
         c.toast("مرحبًا بك ${name.trim()}")
     }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        AsyncImage(LOGO, "الشعار", Modifier.height(110.dp).fillMaxWidth())
+        AsyncImage(Config.logo, "الشعار", Modifier.height(110.dp).fillMaxWidth())
         if (user == null) {
             Text("أهلاً بك، اختر طريقة المتابعة")
             Field(email, "البريد الإلكتروني") { email = it }
@@ -666,13 +663,14 @@ fun Orders(shop: () -> Unit) {
 @Composable
 fun Banner(shop: () -> Unit) {
     val c = LocalContext.current
-    val slides = remember { c.assets.list("slides")?.sorted().orEmpty() }
+    val local = remember { c.assets.list("slides")?.sorted().orEmpty().map { "file:///android_asset/slides/$it" } }
+    val slides = Config.slides.ifEmpty { local }
     var i by remember { mutableStateOf(0) }
-    LaunchedEffect(Unit) { while (slides.size > 1) { kotlinx.coroutines.delay(3500); i = (i + 1) % slides.size } }
+    LaunchedEffect(slides.size) { while (slides.size > 1) { kotlinx.coroutines.delay(3500); i = (i + 1) % slides.size } }
     Box(Modifier.fillMaxWidth().height(230.dp).padding(6.dp).clip(RoundedCornerShape(20.dp)).background(Deep),
         Alignment.BottomCenter) {
         androidx.compose.animation.Crossfade(i, animationSpec = androidx.compose.animation.core.tween(900), label = "slides") { n ->
-            if (slides.isNotEmpty()) AsyncImage("file:///android_asset/slides/${slides[n]}", null,
+            if (slides.isNotEmpty()) AsyncImage(slides[n % slides.size], null,
                 Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
         }
         Button(shop, Modifier.padding(12.dp)) { Text("التسوق الآن") }
