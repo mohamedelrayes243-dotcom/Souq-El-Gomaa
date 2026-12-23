@@ -10,6 +10,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.unit.sp
 import android.os.Bundle
 import android.widget.Toast
@@ -61,7 +63,7 @@ val auth get() = FirebaseAuth.getInstance()
 data class Product(val id: String, val name: String, val image: String, val category: String,
                    val description: String, val price: Double, val sale: Double,
                    val stock: Int, val specs: String, val rating: Int)
-data class Category(val id: String, val name: String, val icon: String, val parent: String)
+data class Category(val id: String, val name: String, val icon: String, val parent: String, val image: String)
 
 fun DocumentSnapshot.num(k: String) = get(k)?.toString()?.toDoubleOrNull() ?: 0.0
 fun DocumentSnapshot.text(k: String) = get(k)?.toString() ?: ""
@@ -97,7 +99,7 @@ object Store {
             if (s != null) products = s.documents.map(::product)
         }
         db.collection("categories").whereEqualTo("active", true).addSnapshotListener { s, _ ->
-            if (s != null) categories = s.documents.map { Category(it.id, it.text("name"), it.text("icon"), it.text("parentId")) }
+            if (s != null) categories = s.documents.map { Category(it.id, it.text("name"), it.text("icon"), it.text("parentId"), it.text("image")) }
         }
     }
     fun qty(id: String, n: Int) {
@@ -180,7 +182,7 @@ fun App() {
     val route = nav.currentBackStackEntryAsState().value?.destination?.route ?: "home"
     val tabs = listOf(Triple("home", "الرئيسية", "🏠"), Triple("cats", "الأقسام", "🗂️"),
         Triple("all", "التسوق", "🛒"), Triple("favs", "المفضلة", "♡"),
-        Triple("support", "خدمة العملاء", "💬"),
+        Triple("support", "خدمة\nالعملاء", "💬"),
         Triple("me", "حسابي", "👤"))
     var admin by remember { mutableStateOf(false) }
     var panel by remember { mutableStateOf("") }
@@ -191,16 +193,18 @@ fun App() {
         else nav.navigate(r) { popUpTo("home"); launchSingleTop = true }
     }
     Scaffold(
+        floatingActionButton = { if (route == "home") ExtendedFloatingActionButton({ panel = "assistant" }) { Text("🤖 المساعد") } },
         topBar = {
             Header(back = if (tabs.none { it.first == route }) ({ nav.popBackStack(); Unit }) else null,
                 go = { r -> if (r in listOf("cart", "messages", "notifications")) panel = r
-                    else if (tabs.any { it.first == r }) go(r) else nav.navigate(r) { launchSingleTop = true } })
+                    else if (r == "admin") admin = true else if (tabs.any { it.first == r }) go(r) else nav.navigate(r) { launchSingleTop = true } }, home = route == "home")
         },
         bottomBar = {
             NavigationBar {
                 tabs.forEach { (r, label, icon) ->
                     NavigationBarItem(selected = route == r, onClick = { go(r) },
-                        label = { Text(label, fontSize = 10.sp, maxLines = 1) },
+                        label = { Text(label, fontSize = 10.sp, maxLines = 2, lineHeight = 12.sp,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center) },
                         icon = { Text(icon, fontSize = 20.sp) })
                 }
             }
@@ -221,6 +225,7 @@ fun App() {
         if (panel == "cart") SouqPanel("🛒 قائمة طلبك", { panel = "" }) {
             Cart({ panel = ""; go("all") }) { panel = ""; nav.navigate(if (auth.currentUser == null) "me" else "checkout") }
         }
+        if (panel == "assistant") SouqPanel("🤖 المساعد الآلي", { panel = "" }) { SouqAssistant { id -> panel = ""; sheet = id } }
         if (panel == "messages") SouqPanel("✉️ الرسائل", { panel = "" }) { Inbox("messages") }
         if (panel == "notifications") SouqPanel("🔔 الإشعارات", { panel = "" }) { Inbox("notifications") }
         NavHost(nav, "home", Modifier.padding(pad)) {
@@ -232,7 +237,9 @@ fun App() {
                     items(Store.categories) { c ->
                         Card(Modifier.padding(6.dp).clickable { nav.navigate("cat/${c.id}") }) {
                             Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(c.icon.ifEmpty { "🛍️" }, style = MaterialTheme.typography.displaySmall)
+                                if (c.image.isNotEmpty()) AsyncImage(c.image, c.name, Modifier.fillMaxWidth().height(100.dp)
+                                    .clip(RoundedCornerShape(12.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                                else Text(c.icon.ifEmpty { "🛍️" }, style = MaterialTheme.typography.displaySmall)
                                 Text(c.name)
                             }
                         }
@@ -250,11 +257,7 @@ fun App() {
             composable("courier") { CourierScreen { go("me") } }
             composable("settings") { SouqSettings { r -> if (r == "admin") admin = true else if (tabs.any { it.first == r }) go(r) else nav.navigate(r) } }
             composable("support") { Support() }
-            composable("food") {
-                val roots = Store.categories.filter { "مأكولات" in it.name || "مطاعم" in it.name }.map { it.id }
-                val ids = roots + Store.categories.filter { it.parent in roots }.map { it.id }
-                Grid(Store.products.filter { it.category in ids }, open)
-            }
+            composable("food") { SouqFood(open) { id -> Store.qty(id, (Store.cart[id] ?: 0) + 1); panel = "cart" } }
             composable("favs") { Grid(Store.products.filter { it.id in Store.favs }, open) }
             composable("me") { Account({ go("home") }) { nav.navigate("orders") } }
             composable("checkout") { Checkout { go("home") } }
@@ -268,7 +271,7 @@ fun Big(text: String, onClick: () -> Unit) =
     Button(onClick, Modifier.fillMaxWidth().padding(6.dp), shape = RoundedCornerShape(12.dp)) { Text(text) }
 
 @Composable
-fun Header(back: (() -> Unit)?, go: (String) -> Unit) {
+fun Header(back: (() -> Unit)?, go: (String) -> Unit, home: Boolean) {
     var user by remember { mutableStateOf(auth.currentUser) }
     DisposableEffect(Unit) {
         val l = FirebaseAuth.AuthStateListener { user = it.currentUser }
@@ -285,7 +288,8 @@ fun Header(back: (() -> Unit)?, go: (String) -> Unit) {
         }
         onDispose { l.forEach { it.remove() } }
     }
-    Box(Modifier.fillMaxWidth().background(Green).statusBarsPadding().padding(6.dp)) {
+    Column(Modifier.fillMaxWidth().background(Green).statusBarsPadding()) {
+    Box(Modifier.fillMaxWidth().padding(6.dp)) {
         // يمين: صورة العميل وتحتها الإعدادات
         Column(Modifier.align(Alignment.TopStart), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(42.dp).clip(RoundedCornerShape(21.dp)).background(Color.White).clickable { go("me") }, Alignment.Center) {
@@ -294,6 +298,7 @@ fun Header(back: (() -> Unit)?, go: (String) -> Unit) {
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop)
                 else Text("👤", fontSize = 20.sp)
             }
+            Spacer(Modifier.height(10.dp))
             HeaderItem("الإعدادات", "⚙️", 0) { go("settings") }
         }
         // المنتصف: أيقونة المتجر فقط
@@ -310,6 +315,13 @@ fun Header(back: (() -> Unit)?, go: (String) -> Unit) {
         if (back != null) IconButton(back, Modifier.align(Alignment.BottomCenter).padding(top = 60.dp).size(32.dp)) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع", tint = Color.White)
         }
+    }
+    // القوائم اللي مش موجودة في الشريط السفلي
+    if (home) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+        listOf("food" to "🍽️ المطاعم", "orders" to "📦 طلباتي", "admin" to "🛠️ الإدارة").forEach { (r, t) ->
+            TextButton({ go(r) }) { Text(t, color = Color.White) }
+        }
+    }
     }
 }
 
@@ -355,11 +367,13 @@ fun Home(open: (String) -> Unit, go: (String) -> Unit) {
     var q by remember { mutableStateOf("") }
     var sort by remember { mutableStateOf("الكل") }
     val c = LocalContext.current
+    val voice = souqVoice { q = it }
     Column {
         OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(10.dp), singleLine = true,
             shape = RoundedCornerShape(16.dp), placeholder = { Text("ابحث عن منتج، ماركة أو قسم...") },
             leadingIcon = { Icon(Icons.Filled.Search, null) },
-            trailingIcon = { val focus = androidx.compose.ui.platform.LocalFocusManager.current; TextButton({ focus.clearFocus() }) { Text("بحث") } })
+            trailingIcon = { val focus = androidx.compose.ui.platform.LocalFocusManager.current
+                Row { TextButton(voice) { Text("🎤", fontSize = 20.sp) }; TextButton({ focus.clearFocus() }) { Text("بحث") } } })
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
             listOf("الكل", "العروض", "الأرخص", "الأغلى").forEach { k ->
                 FilterChip(sort == k, { sort = k }, { Text(k) }, Modifier.padding(3.dp))
@@ -376,21 +390,17 @@ fun Home(open: (String) -> Unit, go: (String) -> Unit) {
             }
         }, open, header = { Column {
             Banner { go("all") }
+            SouqMeet(Modifier.fillMaxWidth().height(220.dp)) { go("food") }
             Text("المنتجات", Modifier.padding(12.dp), fontSize = 22.sp)
         } }) {
             var about by remember { mutableStateOf(false) }
             if (about) AlertDialog(onDismissRequest = { about = false }, title = { Text("عن المتجر") },
                 text = { Text(ABOUT) },
                 confirmButton = { TextButton({ about = false }) { Text("إغلاق") } })
-            Column(Modifier.fillMaxWidth().padding(top = 12.dp).background(Deep).padding(16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("🚚 توصيل للمنزل", color = Color.White)
-                Text("خدمة العملاء", color = Color.White, fontSize = 20.sp, modifier = Modifier.padding(8.dp))
-                Big("اتصال: 01008409868") { c.view("tel:01008409868") }
-                Big("واتساب: 01008409868") { c.view("https://wa.me/2001008409868") }
-                Big("اتصال: 0553839105") { c.view("tel:0553839105") }
-                Big("عن المتجر") { about = true }
-                Text("© 2026 Souq El Gomaa — سوق الجمعة", color = Color.White)
+            Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 72.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                SouqContacts()
+                TextButton({ about = true }) { Text("عن المتجر") }
+                Text("© 2026 Souq El Gomaa — سوق الجمعة", fontSize = 11.sp)
             }
         }
     }
@@ -731,9 +741,7 @@ fun Support() {
         Text("💬", fontSize = 56.sp)
         Text("أهلاً بيك، إحنا في خدمتك", fontSize = 22.sp)
         Text("رأيك يهمنا، وأي سؤال أو مشكلة في طلبك كلمنا وهنساعدك.")
-        Big("اتصال: 01008409868") { c.view("tel:01008409868") }
-        Big("واتساب: 01008409868") { c.view("https://wa.me/2001008409868") }
-        Big("اتصال: 0553839105") { c.view("tel:0553839105") }
+        SouqContacts()
         listOf("📌 إرشادات المتجر" to "• راجع المواصفات والكمية قبل الطلب.\n• اكتب العنوان ورقم الموبايل بدقة.\n• في إنستاباي احتفظ برقم العملية لحد ما تستلم.\n• افحص طلبك وقت الاستلام.\n• متشاركش كلمة المرور مع حد.",
             "⭐ عن سوق الجمعة" to ABOUT).forEach { (title, text) ->
             Card(Modifier.fillMaxWidth(), border = androidx.compose.foundation.BorderStroke(1.dp, Gold)) {
@@ -742,6 +750,132 @@ fun Support() {
                     Text(text, Modifier.padding(top = 8.dp))
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun SouqContacts() {
+    val c = LocalContext.current
+    Card(Modifier.fillMaxWidth().padding(horizontal = 8.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Gold)) {
+        Column(Modifier.fillMaxWidth().padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("خدمة العملاء", fontSize = 15.sp)
+            Row(Modifier.fillMaxWidth()) {
+                listOf(Triple("📞 اتصال", "01008409868", "tel:01008409868"),
+                    Triple("💬 واتساب", "01008409868", "https://wa.me/2001008409868"),
+                    Triple("☎️ أرضي", "0553839105", "tel:0553839105")).forEach { (t, n, url) ->
+                    Column(Modifier.weight(1f).clickable { c.view(url) }.padding(4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(t, fontSize = 12.sp)
+                        Text(n, fontSize = 11.sp, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+fun meetImages(c: Context) = c.assets.list("meet")?.sorted().orEmpty().map { "file:///android_asset/meet/$it" }
+
+@Composable
+fun SouqMeet(modifier: Modifier, order: () -> Unit) {
+    val c = LocalContext.current
+    val images = remember { meetImages(c) }
+    var i by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) { while (images.size > 1) { kotlinx.coroutines.delay(4000); i = (i + 1) % images.size } }
+    // حركة تقريب بطيئة زي السينما
+    val zoom by androidx.compose.animation.core.rememberInfiniteTransition(label = "meet").animateFloat(1f, 1.18f,
+        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(4000),
+            androidx.compose.animation.core.RepeatMode.Reverse), label = "zoom")
+    Box(modifier.padding(6.dp).clip(RoundedCornerShape(20.dp)).background(Deep), Alignment.BottomCenter) {
+        if (images.isEmpty()) Text("🍖🍗🥘", Modifier.align(Alignment.Center), fontSize = 44.sp)
+        else androidx.compose.animation.Crossfade(i, animationSpec = androidx.compose.animation.core.tween(900), label = "meetSlides") { n ->
+            AsyncImage(images[n], "مأكولات", Modifier.fillMaxSize().scale(zoom),
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+        }
+        Button(order, Modifier.padding(10.dp), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Color.Black)) {
+            Text("اطلب الآن 🍽️")
+        }
+    }
+}
+
+@Composable
+fun SouqFood(open: (String) -> Unit, order: (String) -> Unit) {
+    val roots = Store.categories.filter { k -> listOf("مأكولات", "مطاعم", "أكل", "طعام").any { it in k.name } }.map { it.id }
+    val ids = roots + Store.categories.filter { it.parent in roots }.map { it.id }
+    val food = Store.products.filter { it.category in ids }
+    val c = LocalContext.current
+    val images = remember { meetImages(c) }
+    LazyColumn(contentPadding = PaddingValues(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            Row(Modifier.horizontalScroll(rememberScrollState())) {
+                images.forEach {
+                    AsyncImage(it, "مأكولات", Modifier.size(260.dp, 180.dp).padding(4.dp).clip(RoundedCornerShape(18.dp)),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                }
+            }
+            Text("🍽️ المأكولات", fontSize = 22.sp)
+        }
+        if (food.isEmpty()) item { Text("الأكل لسه ما اتضافش، تابعنا قريب 😋", Modifier.padding(20.dp)) }
+        items(food, key = { it.id }) { p ->
+            Card(Modifier.fillMaxWidth().clickable { open(p.id) }) {
+                Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AsyncImage(p.image, p.name, Modifier.size(90.dp).clip(RoundedCornerShape(14.dp)),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                    Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                        Text(p.name)
+                        Text("${p.sale} ج.م", color = MaterialTheme.colorScheme.secondary)
+                    }
+                    Button({ order(p.id) }, enabled = p.stock != 0) { Text("⚡ فوري") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun souqVoice(onText: (String) -> Unit): () -> Unit {
+    val c = LocalContext.current
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { res ->
+        res.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let(onText)
+    }
+    return {
+        runCatching {
+            launcher.launch(Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "ar-EG"))
+        }.onFailure { c.toast("البحث الصوتي مش متاح على الموبايل ده") }
+    }
+}
+
+// مساعد بردود جاهزة وبحث في المنتجات (مش ذكاء اصطناعي)
+@Composable
+fun SouqAssistant(open: (String) -> Unit) {
+    var q by remember { mutableStateOf("") }
+    var asked by remember { mutableStateOf("") }
+    val voice = souqVoice { q = it; asked = it }
+    val answer = when {
+        asked.isBlank() -> "أهلاً! اسألني عن الدفع أو التوصيل أو طلبك، أو اكتب اسم منتج."
+        listOf("دفع", "انستا", "إنستا", "فلوس").any { it in asked } -> "الدفع عند الاستلام، أو إنستاباي على $INSTAPAY وتكتب رقم العملية."
+        listOf("توصيل", "يوصل").any { it in asked } -> "التوصيل لحد البيت. اكتب عنوانك بدقة وانت بتأكد الطلب."
+        listOf("طلبي", "طلباتي", "الأوردر").any { it in asked } -> "تابع حالة طلبك من «طلباتي»."
+        else -> ""
+    }
+    val found = if (answer.isEmpty()) Store.products.filter { p ->
+        asked.split(" ").any { it.length > 2 && p.name.contains(it, true) } }.take(10) else emptyList()
+    Column(Modifier.fillMaxSize().padding(12.dp)) {
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item {
+                Card { Text(answer.ifEmpty { if (found.isEmpty()) "مش لاقي إجابة. كلم خدمة العملاء 01008409868" else "لقيتلك دول:" },
+                    Modifier.padding(12.dp)) }
+            }
+            items(found) { p -> OutlinedButton({ open(p.id) }, Modifier.fillMaxWidth()) { Text("${p.name} — ${p.sale} ج.م") } }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(q, { q = it }, Modifier.weight(1f), singleLine = true, placeholder = { Text("اكتب سؤالك") })
+            TextButton(voice) { Text("🎤", fontSize = 20.sp) }
+            Button({ asked = q.trim() }) { Text("إرسال") }
         }
     }
 }
