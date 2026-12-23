@@ -36,28 +36,24 @@ private fun OrderCard(o: DocumentSnapshot, actions: @Composable RowScope.() -> U
 @Composable
 fun CourierScreen() {
     val c = LocalContext.current
-    val uid = auth.currentUser?.uid
-    if (uid == null) { Text("سجّل دخول من «حسابي» الأول", Modifier.padding(24.dp)); return }
+    var uid by remember { mutableStateOf(auth.currentUser?.uid) }
+    DisposableEffect(Unit) {
+        val l = com.google.firebase.auth.FirebaseAuth.AuthStateListener { uid = it.currentUser?.uid }
+        auth.addAuthStateListener(l)
+        onDispose { auth.removeAuthStateListener(l) }
+    }
+    val id = uid
+    if (id == null) { CourierLogin { uid = auth.currentUser?.uid }; return }
     var me by remember { mutableStateOf<DocumentSnapshot?>(null) }
     var f by remember { mutableStateOf(List(3) { "" }) }
-    DisposableEffect(uid) {
-        val l = db.collection("couriers").document(uid).addSnapshotListener { s, _ -> me = s }
+    DisposableEffect(id) {
+        val l = db.collection("couriers").document(id).addSnapshotListener { s, _ -> me = s }
         onDispose { l.remove() }
     }
     fun fail(e: Exception) = c.toast("تعذر التنفيذ: ${e.message}")
     val doc = me ?: return
     if (!doc.exists()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("🛵 التقديم كمندوب")
-            listOf("الاسم", "العنوان", "رقم التليفون").forEachIndexed { i, l ->
-                Field(f[i], l) { v -> f = f.toMutableList().also { it[i] = v } }
-            }
-            Big("إرسال الطلب للمدير") {
-                if (f[0].length < 2 || f[1].length < 5 || f[2].length < 8) c.toast("كمّل البيانات")
-                else db.collection("couriers").document(uid).set(mapOf("name" to f[0], "address" to f[1], "phone" to f[2],
-                    "status" to "pending", "createdAt" to FieldValue.serverTimestamp())).addOnFailureListener(::fail)
-            }
-        }
+        CourierLogin { uid = auth.currentUser?.uid }
         return
     }
     if (doc.text("status") != "approved") {
@@ -66,7 +62,7 @@ fun CourierScreen() {
     }
     var open by remember { mutableStateOf(listOf<DocumentSnapshot>()) }
     var mine by remember { mutableStateOf(listOf<DocumentSnapshot>()) }
-    DisposableEffect(uid) {
+    DisposableEffect(id) {
         var first = true
         val a = db.collection("orders").whereIn("status", OPEN).addSnapshotListener { s, _ ->
             if (s == null) return@addSnapshotListener
@@ -77,7 +73,7 @@ fun CourierScreen() {
             first = false
             open = s.documents
         }
-        val b = db.collection("orders").whereEqualTo("courierId", uid).addSnapshotListener { s, _ -> if (s != null) mine = s.documents }
+        val b = db.collection("orders").whereEqualTo("courierId", id).addSnapshotListener { s, _ -> if (s != null) mine = s.documents }
         onDispose { a.remove(); b.remove() }
     }
     LazyColumn(contentPadding = PaddingValues(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -86,10 +82,10 @@ fun CourierScreen() {
             OrderCard(o) {
                 val claim = o.text("claimId")
                 if (claim.isEmpty()) TextButton({
-                    o.reference.update(mapOf("claimId" to uid, "claimName" to doc.text("name"), "claimPhone" to doc.text("phone")))
+                    o.reference.update(mapOf("claimId" to id, "claimName" to doc.text("name"), "claimPhone" to doc.text("phone")))
                         .addOnFailureListener(::fail)
                 }) { Text("طلب استلام الأوردر") }
-                else Text(if (claim == uid) "مستني موافقة المدير" else "مندوب تاني طلبه")
+                else Text(if (claim == id) "مستني موافقة المدير" else "مندوب تاني طلبه")
             }
         }
         item { Text("أوردراتي") }
