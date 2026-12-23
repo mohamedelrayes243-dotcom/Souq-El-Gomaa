@@ -20,7 +20,7 @@ jobs:
           cp $OUT app/src/main/assets/logo.png
           n=1; pick '*prod*' | head -n 4 | while read -r f; do convert "$f[0]" -resize '1280x1280>' app/src/main/assets/slides/prod$n.jpg; n=$((n+1)); done
           mkdir -p app/src/main/assets/meet
-          m=1; pick '*meet*' | head -n 4 | while read -r f; do convert "$f[0]" -resize '1280x1280>' app/src/main/assets/meet/meet$m.jpg; m=$((m+1)); done
+          m=1; find . -type f \( -iname '*meet*.png' -o -iname '*meet*.jpg' -o -iname '*meet*.jpeg' -o -iname '*meet*.webp' \) -not -path './app/src/main/assets/meet/*' | sort | head -n 4 | while read -r f; do convert "$f[0]" -resize '1280x1280>' app/src/main/assets/meet/meet$m.jpg; m=$((m+1)); done
           ls app/src/main/assets/meet
           echo "ICON=$ICON"; ls app/src/main/assets/slides
           sed -i 's/<application /<application android:icon="@mipmap\/ic_launcher" /' app/src/main/AndroidManifest.xml
@@ -32,6 +32,16 @@ jobs:
         run: |
           f=$(ls app/build.gradle.kts app/build.gradle 2>/dev/null | head -n 1)
           printf '\ndependencies { implementation("com.google.android.gms:play-services-auth:21.2.0") }\n' >> "$f"
+      - name: Google Web client ID
+        run: |
+          f=$(find . -name 'google-services*.json' | head -n 1)
+          if [ -z "$f" ]; then echo "::warning::google-services.json not found, Google sign-in stays off"; exit 0; fi
+          p=$(jq -r '.project_info.project_id' "$f")
+          if [ "$p" != "sharkia-shopping" ]; then echo "::error::google-services.json is for $p, need sharkia-shopping"; exit 1; fi
+          ID=$(jq -r '[.client[].oauth_client[]? | select(.client_type==3) | .client_id][0] // empty' "$f")
+          if [ -z "$ID" ]; then echo "::error::No web client ID. Enable Google sign-in in Firebase, then download the file again"; exit 1; fi
+          sed -i "s|const val WEB_CLIENT_ID = \"[^\"]*\"|const val WEB_CLIENT_ID = \"$ID\"|" $(grep -rl 'const val WEB_CLIENT_ID' app/src)
+          grep -r 'const val WEB_CLIENT_ID' app/src
       - name: Stable signing key
         run: |
           if [ ! -f debug.keystore ]; then
