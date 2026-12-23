@@ -186,7 +186,7 @@ fun App() {
         topBar = {
             Header(back = if (tabs.none { it.first == route }) ({ nav.popBackStack(); Unit }) else null,
                 go = { r -> if (r == "admin") admin = true else if (tabs.any { it.first == r }) go(r) else nav.navigate(r) },
-                home = route == "home")
+                route = route)
         },
         bottomBar = {
             NavigationBar {
@@ -241,7 +241,12 @@ fun App() {
                 Store.products.find { it.id == e.arguments?.getString("id") }?.let { Details(it) }
             }
             composable("cart") { Cart { nav.navigate(if (auth.currentUser == null) "me" else "checkout") } }
-            composable("me") { Account({ go("home") }) { nav.navigate("orders") } }
+            composable("me") {
+                Column {
+                    Big("⚙️ الإدارة") { admin = true }
+                    Account({ go("home") }) { nav.navigate("orders") }
+                }
+            }
             composable("checkout") { Checkout { go("home") } }
             composable("orders") { Orders() }
         }
@@ -253,30 +258,36 @@ fun Big(text: String, onClick: () -> Unit) =
     Button(onClick, Modifier.fillMaxWidth().padding(6.dp), shape = RoundedCornerShape(12.dp)) { Text(text) }
 
 @Composable
-fun Header(back: (() -> Unit)?, go: (String) -> Unit, home: Boolean) {
-    Box(Modifier.fillMaxWidth().background(Green)) {
-    AsyncImage("file:///android_asset/back.jpg", null, Modifier.matchParentSize(),
-        contentScale = androidx.compose.ui.layout.ContentScale.Crop, alpha = 0.45f)
-    Column(Modifier.fillMaxWidth().statusBarsPadding()) {
-        Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (back != null) IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع", tint = Color.White) }
-            Text("سوق الجمعة", Modifier.weight(1f).padding(horizontal = 8.dp), color = Color.White, fontSize = 20.sp)
-            TextButton({ go("notifications") }) { Text("🔔") }
-            TextButton({ go("messages") }) { Text("✉️") }
-        }
-        if (home) Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("me" to "👤 حسابي", "favs" to "♡ المفضلة", "cart" to "🛒 السلة").forEach { (r, t) ->
-                OutlinedButton({ go(r) }, shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) { Text(t) }
+fun Header(back: (() -> Unit)?, go: (String) -> Unit, route: String) {
+    val strip = listOf(Triple("home", "الرئيسية", Icons.Filled.Home), Triple("cats", "كل الأقسام", Icons.Filled.Menu),
+        Triple("all", "المنتجات", Icons.Filled.List), Triple("food", "المطاعم", Icons.Filled.Star),
+        Triple("orders", "طلباتي", Icons.Filled.DateRange))
+    Column(Modifier.fillMaxWidth().background(Green).statusBarsPadding()) {
+        Box(Modifier.fillMaxWidth().height(if (route == "home") 160.dp else 104.dp).background(Color.White)) {
+            AsyncImage("file:///android_asset/back.jpg", "سوق الجمعة", Modifier.fillMaxSize(),
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+            if (back != null) FilledTonalIconButton(back, Modifier.align(Alignment.TopStart).padding(4.dp)) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع")
+            }
+            Row(Modifier.align(Alignment.BottomCenter).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("me" to "👤 حسابي", "favs" to "♡ المفضلة", "cart" to "🛒 السلة").forEach { (r, t) ->
+                    BadgedBox(badge = { if (r == "cart" && Store.cart.isNotEmpty()) Badge { Text("${Store.cart.size}") } }) {
+                        Button({ go(r) }, shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Deep)) { Text(t) }
+                    }
+                }
             }
         }
-        if (home) Row(Modifier.background(Color(0xFF045A42)).horizontalScroll(rememberScrollState())) {
-            listOf("home" to "الرئيسية", "cats" to "كل الأقسام", "all" to "المنتجات", "food" to "المطاعم",
-                "orders" to "طلباتي", "admin" to "الإدارة", "cart" to "🛒 السلة").forEach { (r, t) ->
-                TextButton({ go(r) }) { Text(t, color = Color.White) }
+        if (strip.any { it.first == route }) Row(Modifier.fillMaxWidth()) {
+            strip.forEach { (r, t, icon) ->
+                Column(Modifier.weight(1f).clickable { go(r) }.padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(icon, null, tint = Color.White)
+                    Text(t, color = Color.White, fontSize = 12.sp, maxLines = 1)
+                    Box(Modifier.padding(top = 4.dp).fillMaxWidth(0.8f).height(3.dp)
+                        .background(if (r == route) Gold else Color.Transparent))
+                }
             }
         }
-    }
     }
 }
 
