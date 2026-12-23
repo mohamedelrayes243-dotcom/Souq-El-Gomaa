@@ -128,7 +128,7 @@ fun SouqSettingsPage(go: (String) -> Unit) {
     val c = LocalContext.current
     var about by remember { mutableStateOf(false) }
     if (about) AlertDialog(onDismissRequest = { about = false }, title = { Text("عن المتجر") },
-        text = { Text("سوق الجمعة: كل احتياجاتك في مكان واحد مع توصيل للمنزل.") },
+        text = { Text(Config.about) },
         confirmButton = { TextButton({ about = false }) { Text("إغلاق") } })
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("⚙️ الإعدادات", fontSize = 22.sp)
@@ -141,8 +141,8 @@ fun SouqSettingsPage(go: (String) -> Unit) {
         Big("🔔 الإشعارات") { go("notifications") }
         Big("✉️ الرسائل") { go("messages") }
         Big("💬 تواصل مع المدير") { sheet = "chat" }
-        Big("📞 خدمة العملاء: 01008409868") { c.view("tel:01008409868") }
-        Big("🟢 واتساب") { c.view("https://wa.me/2001008409868") }
+        Big("📞 خدمة العملاء: ${Config.phone}") { c.view("tel:${Config.phone}") }
+        Big("🟢 واتساب") { c.view("https://wa.me/2${Config.whatsapp}") }
         Big("ℹ️ عن المتجر") { about = true }
     }
 }
