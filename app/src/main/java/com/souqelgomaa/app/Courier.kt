@@ -134,10 +134,12 @@ fun CourierAdmin() {
     }
     var couriers by remember { mutableStateOf(listOf<DocumentSnapshot>()) }
     var orders by remember { mutableStateOf(listOf<DocumentSnapshot>()) }
+    var all by remember { mutableStateOf(listOf<DocumentSnapshot>()) }
     DisposableEffect(Unit) {
+        val every = store.collection("orders").addSnapshotListener { s, _ -> if (s != null) all = s.documents }
         val a = store.collection("couriers").addSnapshotListener { s, _ -> if (s != null) couriers = s.documents }
         val b = store.collection("orders").whereIn("status", OPEN).addSnapshotListener { s, _ -> if (s != null) orders = s.documents }
-        onDispose { a.remove(); b.remove() }
+        onDispose { every.remove(); a.remove(); b.remove() }
     }
     fun fail(e: Exception) = c.toast("تعذر الحفظ: ${e.message}")
     fun notice(to: String, body: String) = store.collection("notifications").add(mapOf("userId" to to, "title" to "سوق الجمعة",
@@ -158,16 +160,6 @@ fun CourierAdmin() {
                 TextButton({ o.reference.update("claimId", "").addOnFailureListener(::fail) }) { Text("رفض") }
             }
         }
-        item { Text("المناديب") }
-        items(couriers, key = { "c" + it.id }) { m ->
-            ListItem(headlineContent = { Text("${m.text("name")} — ${m.text("phone")}") },
-                supportingContent = { Text("${m.text("address")} | ${m.text("status")}") },
-                trailingContent = {
-                    Row {
-                        TextButton({ m.reference.update("status", "approved").addOnFailureListener(::fail) }) { Text("قبول") }
-                        TextButton({ m.reference.update("status", "rejected").addOnFailureListener(::fail) }) { Text("رفض") }
-                    }
-                })
-        }
+        item { CourierTable(couriers, all, ::fail) }
     }
 }
