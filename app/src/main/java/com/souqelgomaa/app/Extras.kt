@@ -95,6 +95,19 @@ private fun answer(q: String): Pair<String, List<Product>> {
     }
 }
 
+// المساعد داخل النافذة المنبثقة
+@Composable
+fun Assistant() {
+    var q by remember { mutableStateOf("") }
+    var result by remember { mutableStateOf<Pair<String, List<Product>>?>(null) }
+    OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("اكتب رسالتك") })
+    TextButton({ if (q.isNotBlank()) result = answer(q.trim()) }) { Text("إرسال") }
+    result?.let { (reply, found) ->
+        Text(reply)
+        found.forEach { p -> TextButton({ sheet = "product:${p.id}" }) { Text("${p.name} — ${p.sale} ج.م") } }
+    }
+}
+
 // زر عائم زي ماسنجر: يتسحب، والضغط عليه يفتح شات صغير
 @Composable
 fun AssistantBubble() {
