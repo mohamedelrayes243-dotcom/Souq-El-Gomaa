@@ -17,7 +17,7 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 
-private val OPEN = listOf("pending", "confirmed", "preparing")
+private val OPEN = listOf("pending", "confirmed", "preparing", "ready")
 
 @Composable
 private fun OrderCard(o: DocumentSnapshot, actions: @Composable RowScope.() -> Unit) {
