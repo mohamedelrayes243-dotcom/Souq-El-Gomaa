@@ -54,6 +54,7 @@ val Green = Color(0xFF006B4F)
 const val SITE = "https://mohamedelrayes243-dotcom.github.io/Sharkia-Shopping/"
 const val LOGO = "file:///android_asset/logo.png"
 val Deep = Color(0xFF063D2E)
+val Gold = Color(0xFFD4A62A)
 const val WEB_CLIENT_ID = ""
 var dark by mutableStateOf(false)
 fun Context.view(url: String) = runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
@@ -481,7 +482,7 @@ fun Account(guest: () -> Unit, orders: () -> Unit) {
                     c.toast(if (it.isSuccessful) "بعتنالك رابط على الإيميل" else "تعذر الإرسال")
                 }
             }) { Text("نسيت كلمة المرور؟") }
-            GoogleButton { user = auth.currentUser }
+            StoreGoogleButton { user = auth.currentUser }
             OutlinedButton(guest, Modifier.fillMaxWidth()) { Text("المتابعة كزائر") }
         } else {
             Text("مرحبًا ${user?.email}")
@@ -626,7 +627,7 @@ fun Food(order: () -> Unit) {
 }
 
 @Composable
-fun GoogleButton(done: () -> Unit) {
+fun StoreGoogleButton(done: () -> Unit) {
     val c = LocalContext.current
     val options = remember {
         GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
