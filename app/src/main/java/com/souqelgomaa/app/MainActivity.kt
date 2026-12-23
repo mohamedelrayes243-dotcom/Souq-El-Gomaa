@@ -64,7 +64,8 @@ val db get() = FirebaseFirestore.getInstance()
 val auth get() = FirebaseAuth.getInstance()
 
 data class Product(val id: String, val name: String, val image: String, val category: String,
-                   val description: String, val price: Double, val sale: Double)
+                   val description: String, val price: Double, val sale: Double,
+                   val extra: Map<String, String> = emptyMap())
 data class Category(val id: String, val name: String, val icon: String, val parent: String)
 
 fun DocumentSnapshot.num(k: String) = get(k)?.toString()?.toDoubleOrNull() ?: 0.0
@@ -80,7 +81,8 @@ fun product(d: DocumentSnapshot): Product {
         (start == null || !now.before(start.toDate())) && (end == null || !now.after(end.toDate()))
     val sale = if (!on) price else if (d.text("discountType") == "fixed") price - v else price * (1 - v / 100)
     return Product(d.id, d.text("name"), d.text("imageUrl").ifEmpty { d.text("image") },
-        d.text("categoryId"), d.text("description"), price, Math.round(sale.coerceIn(0.0, maxOf(price, 0.0)) * 100) / 100.0)
+        d.text("categoryId"), d.text("description"), price, Math.round(sale.coerceIn(0.0, maxOf(price, 0.0)) * 100) / 100.0,
+        listOf("categoryName", "brand", "rating", "stock", "specifications", "details").associateWith { d.text(it) })
 }
 
 object Store {
@@ -155,12 +157,15 @@ class MainActivity : ComponentActivity() {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                   Box(Modifier.fillMaxSize()) {
                     var splash by remember { mutableStateOf(true) }
-                    LaunchedEffect(Unit) { kotlinx.coroutines.delay(1500); splash = false }
+                    var progress by remember { mutableStateOf(0f) }
+                    LaunchedEffect(Unit) { for (i in 1..100) { kotlinx.coroutines.delay(50); progress = i / 100f }; splash = false }
                     if (splash) Column(Modifier.fillMaxSize().background(Green),
                         verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                         AsyncImage(LOGO, "الشعار", Modifier.size(140.dp).clip(RoundedCornerShape(28.dp)).background(Color.White))
                         Text("سوق الجمعة", color = Color.White, fontSize = 30.sp, modifier = Modifier.padding(16.dp))
                         Text("Souq El Gomaa", color = Color.White)
+                        LinearProgressIndicator(progress = { progress }, color = Gold,
+                            modifier = Modifier.padding(32.dp).fillMaxWidth())
                     } else App()
                     if (!splash) LightBubble(Modifier.align(Alignment.CenterStart))
                   }
@@ -175,17 +180,18 @@ fun App() {
     val nav = rememberNavController()
     val route = nav.currentBackStackEntryAsState().value?.destination?.route ?: "home"
     val tabs = listOf(Triple("home", "الرئيسية", "🏠"), Triple("cats", "الأقسام", "🗂️"),
-        Triple("favs", "المفضلة", "♡"), Triple("cart", "السلة", "🛒"),
+        Triple("favs", "المفضلة", "♡"), Triple("admin", "الإدارة", "⚙️"),
         Triple("me", "حسابي", "👤"))
-    var admin by remember { mutableStateOf(false) }
+    var sheet by remember { mutableStateOf<String?>(null) }
     val c = LocalContext.current
-    fun go(r: String) = nav.navigate(r) {
-        popUpTo("home") { saveState = true }; launchSingleTop = true; restoreState = true
+    fun go(r: String) {
+        if (r in listOf("favs", "orders", "notifications", "messages", "admin")) sheet = r
+        else nav.navigate(r) { popUpTo("home") { saveState = true }; launchSingleTop = true; restoreState = true }
     }
     Scaffold(
         topBar = {
             Header(back = if (tabs.none { it.first == route }) ({ nav.popBackStack(); Unit }) else null,
-                go = { r -> if (r == "admin") admin = true else if (tabs.any { it.first == r }) go(r) else nav.navigate(r) },
+                go = { r -> go(r) },
                 route = route)
         },
         bottomBar = {
@@ -198,18 +204,29 @@ fun App() {
             }
         }
     ) { pad ->
-        if (admin) AlertDialog(onDismissRequest = { admin = false }, title = { Text("الإدارة") },
-            confirmButton = { TextButton({ admin = false }) { Text("إغلاق") } },
-            text = {
-                Column {
-                    Big("👑 إدارة المدير") { admin = false; nav.navigate("admin") }
-                    Big("🛵 المناديب") { admin = false; nav.navigate("courierAdmin") }
-                    Big("🛍️ إدارة التاجر") { c.view(SITE + "admin.html?role=merchant") }
+        sheet?.let { name ->
+            ModalBottomSheet(onDismissRequest = { sheet = null }) {
+                Box(Modifier.fillMaxWidth().fillMaxHeight(if (name == "admin") 0.5f else 0.85f)) {
+                    fun move(r: String) { sheet = null; go(r) }
+                    when {
+                        name.startsWith("product:") -> Store.products.find { it.id == name.substringAfter(":") }?.let { Details(it) }
+                        name == "favs" -> Grid(Store.products.filter { it.id in Store.favs }, { sheet = "product:$it" })
+                        name == "orders" -> Orders { move("all") }
+                        name == "notifications" || name == "messages" -> Inbox(name)
+                        else -> Column(Modifier.padding(16.dp)) {
+                            Text("الإدارة", fontSize = 22.sp)
+                            Big("👑 المدير") { move("admin_panel") }
+                            Big("🛍️ التاجر") { c.view(SITE + "admin.html?role=merchant") }
+                            Big("🛵 المندوب") { move("courier") }
+                            Big("✅ موافقة المناديب (للمدير)") { move("courierAdmin") }
+                        }
+                    }
                 }
-            })
+            }
+        }
         NavHost(nav, "home", Modifier.padding(pad)) {
-            val open = { id: String -> nav.navigate("product/$id") }
-            composable("home") { Home(open) { nav.navigate(it) } }
+            val open = { id: String -> sheet = "product:$id" }
+            composable("home") { Home(open) { go(it) } }
             composable("cats") {
                 LazyVerticalGrid(GridCells.Fixed(2), contentPadding = PaddingValues(8.dp)) {
                     item(span = { GridItemSpan(maxLineSpan) }) { Big("🛍️ كل المنتجات") { nav.navigate("all") } }
@@ -229,7 +246,7 @@ fun App() {
                 Grid(Store.products.filter { it.category in ids }, open)
             }
             composable("all") { Grid(Store.products, open) }
-            composable("admin") { AdminScreen() }
+            composable("admin_panel") { AdminScreen() }
             composable("courier") { CourierScreen() }
             composable("courierAdmin") { CourierAdmin() }
             composable("food") {
@@ -244,15 +261,9 @@ fun App() {
                 Store.products.find { it.id == e.arguments?.getString("id") }?.let { Details(it) }
             }
             composable("cart") { Cart { nav.navigate(if (auth.currentUser == null) "me" else "checkout") } }
-            composable("me") {
-                Column {
-                    Big("⚙️ الإدارة") { admin = true }
-                    Big("🛵 المندوب") { nav.navigate("courier") }
-                    Account({ go("home") }) { nav.navigate("orders") }
-                }
-            }
+            composable("me") { Account({ go("home") }) { sheet = "orders" } }
             composable("checkout") { Checkout { go("home") } }
-            composable("orders") { Orders() }
+            composable("orders") { Orders { go("all") } }
         }
     }
 }
@@ -267,18 +278,17 @@ fun Header(back: (() -> Unit)?, go: (String) -> Unit, route: String) {
         Triple("all", "المنتجات", Icons.Filled.List), Triple("food", "المطاعم", Icons.Filled.Star),
         Triple("orders", "طلباتي", Icons.Filled.DateRange))
     Column(Modifier.fillMaxWidth().background(Green).statusBarsPadding()) {
-        Box(Modifier.fillMaxWidth().height(if (route == "home") 160.dp else 104.dp).background(Color.White)) {
-            AsyncImage("file:///android_asset/back.jpg", "سوق الجمعة", Modifier.fillMaxSize(),
-                contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-            if (back != null) FilledTonalIconButton(back, Modifier.align(Alignment.TopStart).padding(4.dp)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع")
-            }
-            Row(Modifier.align(Alignment.BottomCenter).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("me" to "👤 حسابي", "favs" to "♡ المفضلة", "cart" to "🛒 السلة").forEach { (r, t) ->
-                    BadgedBox(badge = { if (r == "cart" && Store.cart.isNotEmpty()) Badge { Text("${Store.cart.size}") } }) {
-                        Button({ go(r) }, shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Deep)) { Text(t) }
-                    }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (back != null) IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع", tint = Color.White) }
+            Text("سوق الجمعة", Modifier.weight(1f), color = Color.White, fontSize = 22.sp)
+            IconButton({ go("notifications") }) { Text("🔔", fontSize = 20.sp) }
+            IconButton({ go("messages") }) { Text("✉️", fontSize = 20.sp) }
+        }
+        Row(Modifier.fillMaxWidth().padding(6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+            listOf("me" to "👤 حسابي", "favs" to "♡ المفضلة", "cart" to "🛒 السلة").forEach { (r, t) ->
+                BadgedBox(badge = { if (r == "cart" && Store.cart.isNotEmpty()) Badge { Text("${Store.cart.size}") } }) {
+                    Button({ go(r) }, shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Deep)) { Text(t) }
                 }
             }
         }
@@ -404,7 +414,15 @@ fun Details(p: Product) {
             Text(p.name, style = MaterialTheme.typography.headlineSmall)
             Text("${p.sale} ج.م", color = MaterialTheme.colorScheme.primary)
             if (p.sale < p.price) Text("بدل ${p.price} ج.م")
+            val x = p.extra
+            Text(listOf(x["categoryName"], x["brand"]).filter { !it.isNullOrBlank() }.joinToString(" • "))
+            Text("★ ${x["rating"].orEmpty().ifBlank { "0" }}  •  المتاح: ${x["stock"].orEmpty()}", color = Gold)
             Text(p.description, Modifier.padding(vertical = 12.dp))
+            listOf("المواصفات" to x["specifications"], "التفاصيل الفنية" to x["details"]).forEach { (title, body) ->
+                if (!body.isNullOrBlank()) Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Column(Modifier.padding(12.dp)) { Text(title, fontSize = 18.sp); Text(body) }
+                }
+            }
             Button({ Store.qty(p.id, (Store.cart[p.id] ?: 0) + 1); c.toast("اتضاف للسلة") }, Modifier.fillMaxWidth()) { Text("أضف للسلة") }
             OutlinedButton({
                 c.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
@@ -541,14 +559,21 @@ fun Checkout(done: () -> Unit) {
 }
 
 @Composable
-fun Orders() {
+fun Orders(shop: () -> Unit) {
+    if (auth.currentUser == null) { Text("سجّل دخول من «حسابي» عشان تشوف طلباتك", Modifier.padding(24.dp)); return }
     var list by remember { mutableStateOf(listOf<DocumentSnapshot>()) }
     DisposableEffect(Unit) {
         val l = db.collection("orders").whereEqualTo("userId", auth.currentUser?.uid)
             .addSnapshotListener { s, _ -> if (s != null) list = s.documents.sortedByDescending { it.text("code") } }
         onDispose { l.remove() }
     }
-    LazyColumn {
+    if (list.isEmpty()) Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("📦", fontSize = 56.sp)
+        Text("لسه مفيش طلبات", Modifier.padding(12.dp))
+        Big("اذهب للتسوق") { shop() }
+    }
+    else LazyColumn {
+        item { Big("➕ إضافة طلب جديد") { shop() } }
         items(list) { o ->
             var show by remember { mutableStateOf(false) }
             val steps = listOf("pending" to "قيد المراجعة", "confirmed" to "تم التأكيد",
