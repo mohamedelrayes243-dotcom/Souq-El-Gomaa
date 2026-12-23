@@ -203,6 +203,7 @@ fun App() {
             text = {
                 Column {
                     Big("👑 إدارة المدير") { admin = false; nav.navigate("admin") }
+                    Big("🛵 المناديب") { admin = false; nav.navigate("courierAdmin") }
                     Big("🛍️ إدارة التاجر") { c.view(SITE + "admin.html?role=merchant") }
                 }
             })
@@ -229,6 +230,8 @@ fun App() {
             }
             composable("all") { Grid(Store.products, open) }
             composable("admin") { AdminScreen() }
+            composable("courier") { CourierScreen() }
+            composable("courierAdmin") { CourierAdmin() }
             composable("food") {
                 val roots = Store.categories.filter { "مأكولات" in it.name || "مطاعم" in it.name }.map { it.id }
                 val ids = roots + Store.categories.filter { it.parent in roots }.map { it.id }
@@ -244,6 +247,7 @@ fun App() {
             composable("me") {
                 Column {
                     Big("⚙️ الإدارة") { admin = true }
+                    Big("🛵 المندوب") { nav.navigate("courier") }
                     Account({ go("home") }) { nav.navigate("orders") }
                 }
             }
@@ -555,6 +559,7 @@ fun Orders() {
                 Column(Modifier.padding(14.dp)) {
                     Text("${o.text("code")} — ${o.text("total")} ج.م")
                     Text("${o.text("date")} | $label")
+                    if (o.text("courierName").isNotEmpty()) Text("🛵 المندوب: ${o.text("courierName")} — ${o.text("courierPhone")}")
                     if (at >= 0) LinearProgressIndicator(progress = { (at + 1f) / steps.size },
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
                     if (show) {
