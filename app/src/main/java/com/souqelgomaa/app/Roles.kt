@@ -7,6 +7,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -14,7 +15,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.google.android.gms.auth.api.signin.GoogleSignIn
@@ -131,6 +135,7 @@ fun MerchantScreen(login: () -> Unit) = Gate("merchant", "تاجر", login) { ui
     var category by remember { mutableStateOf<Category?>(null) }
     var image by remember { mutableStateOf<Uri?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var tab by remember { mutableStateOf(0) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { image = it }
     fun send(type: String, productId: String, name: String, data: Map<String, Any>, done: () -> Unit = {}) {
         db.collection("requests").add(mapOf("type" to type, "status" to "pending", "merchantId" to uid,
@@ -141,6 +146,13 @@ fun MerchantScreen(login: () -> Unit) = Gate("merchant", "تاجر", login) { ui
     }
     LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
+            Row(Modifier.horizontalScroll(rememberScrollState())) {
+                listOf("➕ إضافة", "📦 إزالة وخصم", "📋 طلباتي").forEachIndexed { i, t ->
+                    FilterChip(tab == i, { tab = i }, { Text(t) }, Modifier.padding(3.dp))
+                }
+            }
+        }
+        if (tab == 0) item {
             Text("➕ إضافة منتج", style = MaterialTheme.typography.titleLarge)
             listOf("اسم المنتج", "السعر", "الكمية", "الوصف").forEachIndexed { i, l ->
                 Field(f[i], l) { v -> f = f.toMutableList().also { it[i] = v } }
@@ -164,29 +176,33 @@ fun MerchantScreen(login: () -> Unit) = Gate("merchant", "تاجر", login) { ui
                 }
             }) { Text("إرسال للموافقة") }
         }
-        item { Text("📦 منتجاتي", style = MaterialTheme.typography.titleLarge) }
-        items(products, key = { it.id }) { p ->
-            var percent by remember { mutableStateOf("") }
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp)) {
-                    Text("${p.text("name")} — ${p.text("price")} ج.م")
-                    Field(percent, "نسبة العرض %") { percent = it }
-                    Row {
-                        TextButton({
+        if (tab == 1) {
+            if (products.isEmpty()) item { Text("مفيش منتجات باسمك لسه. أضف منتج، أو اطلب من المدير يربط منتجاتك بحسابك.") }
+            items(products, key = { it.id }) { p ->
+                var percent by remember { mutableStateOf("") }
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("${p.text("name")} — ${p.text("price")} ج.م")
+                        Field(percent, "نسبة الخصم %") { percent = it }
+                        Big("🏷️ إضافة خصم وطلب الموافقة") {
                             val v = percent.toDoubleOrNull()
                             if (v != null && v > 0 && v < 100) send("discount", p.id, p.text("name"), mapOf("discountValue" to v)) { percent = "" }
                             else c.toast("اكتب نسبة صحيحة")
-                        }) { Text("طلب عرض") }
-                        TextButton({ send("delete", p.id, p.text("name"), emptyMap()) }) { Text("طلب إزالة") }
+                        }
+                        OutlinedButton({ send("delete", p.id, p.text("name"), emptyMap()) }, Modifier.fillMaxWidth()) {
+                            Text("🗑️ إزالة المنتج وطلب الموافقة")
+                        }
                     }
                 }
             }
         }
-        item { Text("📋 طلباتي للمدير", style = MaterialTheme.typography.titleLarge) }
-        items(requests, key = { it.id }) { r ->
-            val kind = mapOf("add" to "إضافة", "delete" to "إزالة", "discount" to "عرض")[r.text("type")]
-            val state = mapOf("pending" to "⏳ مستني", "approved" to "✅ مقبول", "rejected" to "❌ مرفوض")[r.text("status")]
-            Text("$kind: ${r.text("productName")} — $state")
+        if (tab == 2) {
+            if (requests.isEmpty()) item { Text("مفيش طلبات لسه") }
+            items(requests, key = { it.id }) { r ->
+                val kind = mapOf("add" to "إضافة", "delete" to "إزالة", "discount" to "خصم")[r.text("type")]
+                val state = mapOf("pending" to "⏳ مستني", "approved" to "✅ مقبول", "rejected" to "❌ مرفوض")[r.text("status")]
+                Card(Modifier.fillMaxWidth()) { Text("$kind: ${r.text("productName")} — $state", Modifier.padding(12.dp)) }
+            }
         }
     }
 }
@@ -199,36 +215,61 @@ fun CourierScreen(login: () -> Unit) = Gate("delivery", "مندوب", login) { u
     val mine = liveDocs("mine$uid") { db.collection("orders").whereEqualTo("deliveryId", uid) }
     val sent = liveDocs("dr$uid") { db.collection("deliveryRequests").whereEqualTo("agentId", uid) }
         .associate { it.text("orderId") to it.text("status") }
-    LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item { Text("🔔 طلبات متاحة (${open.size})", style = MaterialTheme.typography.titleLarge) }
-        items(open, key = { "o" + it.id }) { o ->
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp)) {
-                    Text("${o.text("code")} — ${o.text("total")} ج.م")
-                    Text(o.text("city"))
-                    val state = sent[o.id]
-                    if (state == null) Big("تقديم طلب توصيل") {
-                        db.collection("deliveryRequests").document("${o.id}_$uid").set(mapOf("orderId" to o.id,
-                            "orderCode" to o.text("code"), "agentId" to uid, "agentName" to agent, "phone" to phone,
-                            "status" to "pending", "createdAt" to FieldValue.serverTimestamp()))
-                            .addOnFailureListener { c.toast("تعذر الإرسال: ${it.message}") }
-                    } else Text(if (state == "pending") "⏳ مستني موافقة المدير" else "❌ اترفض")
+    val current = mine.filter { it.text("status") !in listOf("delivered", "cancelled") }
+    val done = mine.filter { it.text("status") == "delivered" }
+    val cash = done.filter { it.text("pay") != "إنستاباي" }.sumOf { it.num("total") }
+    var tab by remember { mutableStateOf(0) }
+    val shown = when (tab) { 0 -> open; 1 -> current; else -> done }
+    LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Deep)) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("🛵 أهلاً $agent", color = Color.White, fontSize = 20.sp)
+                    Text("المبلغ المحصّل نقدًا: ${"%.2f".format(cash)} ج.م", color = Color.White)
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("🔔 متاحة" to open.size, "🚚 معايا" to current.size, "✅ اتسلمت" to done.size).forEachIndexed { i, (label, n) ->
+                    Card(Modifier.weight(1f).clickable { tab = i }, colors = CardDefaults.cardColors(
+                        containerColor = if (tab == i) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)) {
+                        Column(Modifier.fillMaxWidth().padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("$n", fontSize = 24.sp)
+                            Text(label, fontSize = 12.sp)
+                        }
+                    }
                 }
             }
         }
-        item { Text("🛵 طلباتي", style = MaterialTheme.typography.titleLarge) }
-        items(mine, key = { "m" + it.id }) { o ->
+        if (shown.isEmpty()) item { Text("مفيش طلبات هنا", Modifier.padding(24.dp)) }
+        items(shown, key = { "$tab" + it.id }) { o ->
             Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp)) {
-                    Text("${o.text("code")} — ${o.text("total")} ج.م")
-                    Text("${o.text("name")} | ${o.text("phone")}")
-                    Text("${o.text("city")} - ${o.text("address")}")
-                    val status = o.text("status")
-                    if (status == "delivered") Text("✅ تم التسليم")
-                    else if (status != "cancelled") Row {
-                        TextButton({ c.view("tel:${o.text("phone")}") }) { Text("اتصال") }
-                        TextButton({ o.reference.update("status", "shipped") }) { Text("في الطريق") }
-                        TextButton({ o.reference.update("status", "delivered") }) { Text("تم التسليم") }
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row {
+                        Text(o.text("code"), Modifier.weight(1f))
+                        Text("${o.text("total")} ج.م", color = MaterialTheme.colorScheme.primary, fontSize = 18.sp)
+                    }
+                    HorizontalDivider()
+                    Text("📍 ${o.text("city")}" + if (tab == 0) "" else " - ${o.text("address")}")
+                    Text(if (o.text("pay") == "إنستاباي") "📲 إنستاباي — اتأكد من المدير قبل التسليم" else "💵 حصّل المبلغ عند التسليم")
+                    if (tab == 0) {
+                        val state = sent[o.id]
+                        if (state == null) Big("تقديم طلب توصيل") {
+                            db.collection("deliveryRequests").document("${o.id}_$uid").set(mapOf("orderId" to o.id,
+                                "orderCode" to o.text("code"), "agentId" to uid, "agentName" to agent, "phone" to phone,
+                                "status" to "pending", "createdAt" to FieldValue.serverTimestamp()))
+                                .addOnFailureListener { c.toast("تعذر الإرسال: ${it.message}") }
+                        } else Text(if (state == "pending") "⏳ مستني موافقة المدير" else "❌ اترفض")
+                    } else {
+                        Text("👤 ${o.text("name")} | ${o.text("phone")}")
+                        if (tab == 1) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton({ c.view("tel:${o.text("phone")}") }, Modifier.weight(1f)) { Text("📞 اتصال") }
+                                OutlinedButton({ c.view("geo:0,0?q=" + Uri.encode("${o.text("address")} ${o.text("city")} ${o.text("governorate")}")) },
+                                    Modifier.weight(1f)) { Text("🗺️ الخريطة") }
+                            }
+                            if (o.text("status") != "shipped") Big("🚚 أنا في الطريق") { o.reference.update("status", "shipped") }
+                            else Big("✅ تم التسليم") { o.reference.update("status", "delivered") }
+                        }
                     }
                 }
             }
