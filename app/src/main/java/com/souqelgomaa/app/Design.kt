@@ -1,0 +1,113 @@
+package com.souqelgomaa.app
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.google.firebase.firestore.DocumentSnapshot
+
+private val SECTIONS = listOf("ads", "offers", "banner", "food")
+
+// إعدادات المتجر: بتتغير من لوحة المدير وتظهر فورًا من غير تحديث التطبيق
+object Config {
+    var name by mutableStateOf("سوق الجمعة")
+    var logo by mutableStateOf(LOGO)
+    var phone by mutableStateOf("01008409868")
+    var whatsapp by mutableStateOf("01008409868")
+    var landline by mutableStateOf("0553839105")
+    var about by mutableStateOf("سوق الجمعة: كل احتياجاتك في مكان واحد مع توصيل للمنزل.")
+    var slides by mutableStateOf(listOf<String>())
+    var order by mutableStateOf(SECTIONS)
+    var hidden by mutableStateOf(listOf<String>())
+
+    fun start() {
+        db.collection("settings").document("store").addSnapshotListener { d, _ ->
+            if (d == null || !d.exists()) return@addSnapshotListener
+            fun read(k: String, old: String) = d.getString(k)?.takeIf { it.isNotBlank() } ?: old
+            fun list(k: String) = (d.get(k) as? List<*>)?.filterIsInstance<String>().orEmpty()
+            name = read("name", name)
+            logo = read("logo", LOGO)
+            phone = read("phone", phone)
+            whatsapp = read("whatsapp", whatsapp)
+            landline = read("landline", landline)
+            about = read("about", about)
+            slides = list("slides")
+            hidden = list("hidden")
+            val saved = list("order").filter { it in SECTIONS }
+            order = saved + SECTIONS.filter { it !in saved }
+            d.getString("color")?.toLongOrNull(16)?.let { Green = Color(0xFF000000 or it) }
+        }
+    }
+}
+
+@Composable
+fun SouqSections(open: (String) -> Unit, go: (String) -> Unit) {
+    Column {
+        Config.order.filter { it !in Config.hidden }.forEach { key ->
+            when (key) {
+                "ads" -> HomeAds { go("all") }
+                "offers" -> HomeOffers(open)
+                "banner" -> Banner { go("all") }
+                "food" -> Food { go("food") }
+            }
+        }
+        Text("المنتجات", Modifier.padding(12.dp), fontSize = 22.sp)
+    }
+}
+
+// إعلانات المدير: بتظهر لحد وقت انتهائها
+@Composable
+private fun HomeAds(open: () -> Unit) {
+    var ads by remember { mutableStateOf(listOf<DocumentSnapshot>()) }
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    DisposableEffect(Unit) {
+        val l = db.collection("ads").whereEqualTo("active", true)
+            .addSnapshotListener { s, _ -> if (s != null) ads = s.documents }
+        onDispose { l.remove() }
+    }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1000); now = System.currentTimeMillis() } }
+    Column {
+        ads.forEach { a ->
+            val left = ((a.getTimestamp("endAt")?.toDate()?.time ?: 0L) - now) / 1000
+            if (left > 0) Card(Modifier.fillMaxWidth().padding(6.dp).clickable { open() }, shape = RoundedCornerShape(20.dp)) {
+                AsyncImage(a.text("image"), a.text("title"), Modifier.fillMaxWidth().height(170.dp), contentScale = ContentScale.Crop)
+                Text("📢 ${a.text("title")}", Modifier.padding(horizontal = 12.dp, vertical = 6.dp), fontSize = 18.sp)
+                val days = left / 86400
+                Text("⏳ ينتهي خلال " + (if (days > 0) "$days يوم و " else "") +
+                    "%02d:%02d:%02d".format(left % 86400 / 3600, left % 3600 / 60, left % 60),
+                    Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp), color = Color(0xFFD32F2F))
+            }
+        }
+    }
+}
+
+// المنتجات اللي المدير عامل عليها خصم
+@Composable
+private fun HomeOffers(open: (String) -> Unit) {
+    val offers = Store.products.filter { it.sale < it.price }
+    if (offers.isEmpty()) return
+    Text("🔥 العروض", Modifier.padding(start = 12.dp, top = 8.dp), fontSize = 20.sp)
+    LazyRow(contentPadding = PaddingValues(6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(offers, key = { it.id }) { p ->
+            Card(Modifier.width(140.dp).clickable { open(p.id) }) {
+                AsyncImage(p.image, p.name, Modifier.fillMaxWidth().height(100.dp), contentScale = ContentScale.Crop)
+                Column(Modifier.padding(8.dp)) {
+                    Text(p.name, maxLines = 1)
+                    Text("${p.sale} ج.م", color = Color(0xFFD32F2F))
+                    Badge { Text("خصم ${Math.round((1 - p.sale / p.price) * 100)}%") }
+                }
+            }
+        }
+    }
+}
