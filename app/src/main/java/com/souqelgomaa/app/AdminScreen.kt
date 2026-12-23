@@ -66,12 +66,13 @@ fun adminPending(): Int {
 fun unread(collection: String): Int {
     val uid = auth.currentUser?.uid
     var n by remember { mutableStateOf(0) }
+    val muted = if (collection == "messages") Prefs.muteMessages else Prefs.muteAlerts
     DisposableEffect(uid) {
         val l = if (uid == null) null else db.collection(collection).whereEqualTo("userId", uid)
             .addSnapshotListener { s, _ -> if (s != null) n = s.documents.count { it.getBoolean("read") != true } }
         onDispose { l?.remove() }
     }
-    return n
+    return if (muted) 0 else n
 }
 
 @Composable
@@ -351,6 +352,7 @@ fun AdminScreen() {
                 9 -> item { ManagerAds(auth, db) }
                 11 -> item {
                     ManagerJoin(data["staff"].orEmpty()) { s, st -> s.reference.update("status", st).addOnFailureListener(::fail) }
+                    CreateCourier()
                     CourierTable(data["couriers"].orEmpty(), orders, ::fail)
                 }
                 13 -> item {
@@ -559,17 +561,36 @@ private fun SouqCategories(auth: FirebaseAuth, db: FirebaseFirestore) {
                     .addOnFailureListener { c.toast("تعذر الحفظ: ${it.message}") }
             }
         }
-        list.forEach { d ->
+        list.sortedBy { it.num("order") }.forEach { d ->
+          key(d.id) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(8.dp)) {
                     if (d.text("image").isNotEmpty()) coil.compose.AsyncImage(d.text("image"), null, Modifier.fillMaxWidth().height(100.dp))
                     Toggle(d, d.text("name")) { c.toast("تعذر الحفظ: ${it.message}") }
                     TextButton({ target = d; pickOld.launch("image/*") }, enabled = !busy) { Text("📷 تغيير الصورة") }
+                    var rename by remember(d.id) { mutableStateOf(d.text("name")) }
+                    Field(rename, "اسم القسم") { rename = it }
+                    Row {
+                        TextButton({ if (rename.isNotBlank()) d.reference.update("name", rename.trim()).addOnSuccessListener { c.toast("اتغير الاسم") } }) { Text("حفظ الاسم") }
+                        TextButton({ d.reference.update("image", "") }) { Text("إزالة الصورة") }
+                    }
+                    val ordered = list.sortedBy { it.num("order") }
+                    fun move(step: Int) {
+                        val from = ordered.indexOfFirst { it.id == d.id }
+                        val to = from + step
+                        if (from < 0 || to !in ordered.indices) return
+                        val next = ordered.toMutableList().also { it.add(to, it.removeAt(from)) }
+                        val batch = db.batch()
+                        next.forEachIndexed { i, x -> batch.update(x.reference, "order", i) }
+                        batch.commit().addOnFailureListener { c.toast("تعذر الترتيب") }
+                    }
+                    Row { TextButton({ move(-1) }) { Text("⬆️ لفوق") }; TextButton({ move(1) }) { Text("⬇️ لتحت") } }
                     ConfirmButton("🗑️ حذف القسم", "تحذف قسم ${d.text("name")}؟ منتجاته هتفضل موجودة من غير قسم.") {
                         d.reference.delete().addOnFailureListener { c.toast("تعذر الحذف: ${it.message}") }
                     }
                 }
             }
+          }
         }
     }
 }
