@@ -389,6 +389,7 @@ fun Home(open: (String) -> Unit, go: (String) -> Unit) {
                 else -> list
             }
         }, open, header = { Column {
+            SouqAds { go("all") }
             Banner { go("all") }
             SouqMeet(Modifier.fillMaxWidth().height(220.dp)) { go("food") }
             Text("المنتجات", Modifier.padding(12.dp), fontSize = 22.sp)
@@ -876,6 +877,34 @@ fun SouqAssistant(open: (String) -> Unit) {
             OutlinedTextField(q, { q = it }, Modifier.weight(1f), singleLine = true, placeholder = { Text("اكتب سؤالك") })
             TextButton(voice) { Text("🎤", fontSize = 20.sp) }
             Button({ asked = q.trim() }) { Text("إرسال") }
+        }
+    }
+}
+
+// إعلانات العروض: بتظهر لحد وقت انتهائها
+@Composable
+fun SouqAds(open: () -> Unit) {
+    var ads by remember { mutableStateOf(listOf<DocumentSnapshot>()) }
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    DisposableEffect(Unit) {
+        val l = db.collection("ads").whereEqualTo("active", true)
+            .addSnapshotListener { s, _ -> if (s != null) ads = s.documents }
+        onDispose { l.remove() }
+    }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1000); now = System.currentTimeMillis() } }
+    Column {
+        ads.forEach { a ->
+            val left = ((a.getTimestamp("endAt")?.toDate()?.time ?: 0L) - now) / 1000
+            if (left > 0) Card(Modifier.fillMaxWidth().padding(6.dp).clickable { open() }, shape = RoundedCornerShape(20.dp),
+                border = androidx.compose.foundation.BorderStroke(2.dp, Gold)) {
+                AsyncImage(a.text("image"), a.text("title"), Modifier.fillMaxWidth().height(170.dp),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                Text("🔥 ${a.text("title")}", Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp), fontSize = 18.sp)
+                val days = left / 86400
+                Text("⏳ ينتهي خلال " + (if (days > 0) "$days يوم و " else "") +
+                    "%02d:%02d:%02d".format(left % 86400 / 3600, left % 3600 / 60, left % 60),
+                    Modifier.padding(12.dp), color = MaterialTheme.colorScheme.secondary)
+            }
         }
     }
 }
