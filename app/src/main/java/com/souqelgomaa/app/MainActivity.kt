@@ -501,7 +501,7 @@ fun Account(guest: () -> Unit, orders: () -> Unit) {
                     c.toast(if (it.isSuccessful) "بعتنالك رابط على الإيميل" else "تعذر الإرسال")
                 }
             }) { Text("نسيت كلمة المرور؟") }
-            GoogleButton { user = auth.currentUser }
+            SouqGoogleButton { user = auth.currentUser }
             OutlinedButton(guest, Modifier.fillMaxWidth()) { Text("المتابعة كزائر") }
         } else {
             Text("مرحبًا ${user?.email}")
