@@ -32,7 +32,7 @@ fun googleClient(c: Context): GoogleSignInClient? = if (WEB_CLIENT_ID.isBlank())
         .requestIdToken(WEB_CLIENT_ID).requestEmail().build())
 
 @Composable
-fun GoogleButton(done: () -> Unit) {
+fun SouqGoogleButton(done: () -> Unit) {
     val c = LocalContext.current
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         try {
