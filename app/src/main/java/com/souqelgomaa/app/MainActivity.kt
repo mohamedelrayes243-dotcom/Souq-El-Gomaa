@@ -45,6 +45,7 @@ import java.util.Date
 val Green = Color(0xFF006B4F)
 // الصق هنا Web client ID من Firebase ← Authentication ← Google
 const val WEB_CLIENT_ID = ""
+const val INSTAPAY = "malielrayes115@insta"
 const val SITE = "https://mohamedelrayes243-dotcom.github.io/Sharkia-Shopping/"
 const val LOGO = "file:///android_asset/logo.png"
 val Deep = Color(0xFF063D2E)
@@ -164,12 +165,13 @@ fun App() {
     val nav = rememberNavController()
     val route = nav.currentBackStackEntryAsState().value?.destination?.route ?: "home"
     val tabs = listOf(Triple("home", "الرئيسية", "🏠"), Triple("cats", "الأقسام", "🗂️"),
-        Triple("delivery", "توصيل للمنزل", "🚚"), Triple("support", "خدمة العملاء", "💬"),
+        Triple("all", "التسوق", "🛒"), Triple("support", "خدمة العملاء", "💬"),
         Triple("me", "حسابي", "👤"))
     var admin by remember { mutableStateOf(false) }
     val c = LocalContext.current
-    fun go(r: String) = nav.navigate(r) {
-        popUpTo("home") { saveState = true }; launchSingleTop = true; restoreState = true
+    fun go(r: String) {
+        if (r == "home") nav.popBackStack("home", false)
+        else nav.navigate(r) { popUpTo("home"); launchSingleTop = true }
     }
     Scaffold(
         topBar = {
@@ -221,7 +223,7 @@ fun App() {
             composable("admin") { AdminScreen() }
             composable("merchant") { MerchantScreen { go("me") } }
             composable("courier") { CourierScreen { go("me") } }
-            composable("delivery") { DeliveryInfo { nav.navigate("all") } }
+            composable("settings") { SouqSettings { r -> if (r == "admin") admin = true else nav.navigate(r) } }
             composable("support") { Support() }
             composable("food") {
                 val roots = Store.categories.filter { "مأكولات" in it.name || "مطاعم" in it.name }.map { it.id }
@@ -248,30 +250,52 @@ fun Big(text: String, onClick: () -> Unit) =
 
 @Composable
 fun Header(back: (() -> Unit)?, go: (String) -> Unit, home: Boolean) {
-    val uid = auth.currentUser?.uid
-    var counts by remember { mutableStateOf(mapOf<String, Int>()) }
+    var user by remember { mutableStateOf(auth.currentUser) }
+    DisposableEffect(Unit) {
+        val l = FirebaseAuth.AuthStateListener { user = it.currentUser }
+        auth.addAuthStateListener(l)
+        onDispose { auth.removeAuthStateListener(l) }
+    }
+    val uid = user?.uid
+    var saved by remember(uid) { mutableStateOf("") }
+    var counts by remember(uid) { mutableStateOf(mapOf<String, Int>()) }
     DisposableEffect(uid) {
-        counts = emptyMap()
         val l = if (uid == null) emptyList() else listOf("notifications", "messages").map { n ->
             db.collection(n).whereEqualTo("userId", uid).addSnapshotListener { s, _ ->
                 if (s != null) counts = counts + (n to s.documents.count { it.getBoolean("read") != true })
             }
-        }
+        } + db.collection("customers").document(uid).addSnapshotListener { s, _ -> saved = s?.getString("name") ?: "" }
         onDispose { l.forEach { it.remove() } }
     }
+    val name = saved.ifBlank { user?.displayName.orEmpty() }
+        .ifBlank { user?.email?.substringBefore("@") ?: "زائر" }
     Column(Modifier.fillMaxWidth().background(Green).statusBarsPadding()) {
-        Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (back != null) IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع", tint = Color.White) }
-            AsyncImage(LOGO, "الشعار", Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(Color.White))
-            Text("سوق الجمعة", Modifier.weight(1f).padding(horizontal = 8.dp), color = Color.White, fontSize = 18.sp)
-        }
-        // في العربي نهاية الصف = الشمال
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.End) {
-            HeaderItem("المفضلة", "♡", Store.favs.size) { go("favs") }
-            HeaderItem("السلة", "🛒", Store.cart.size) { go("cart") }
-            HeaderItem("الإشعارات", "🔔", counts["notifications"] ?: 0) { go("notifications") }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
             HeaderItem("الرسائل", "✉️", counts["messages"] ?: 0) { go("messages") }
+            HeaderItem("الإشعارات", "🔔", counts["notifications"] ?: 0) { go("notifications") }
+            HeaderItem("الإعدادات", "⚙️", 0) { go("settings") }
             HeaderItem(if (dark) "نهاري" else "ليلي", if (dark) "☀️" else "🌙", 0) { dark = !dark }
+            HeaderItem("السلة", "🛒", Store.cart.size) { go("cart") }
+            HeaderItem("المفضلة", "♡", Store.favs.size) { go("favs") }
+        }
+        Box(Modifier.fillMaxWidth().padding(8.dp)) {
+            Column(Modifier.align(Alignment.CenterStart).width(80.dp).clickable { go("me") },
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(40.dp).clip(RoundedCornerShape(20.dp)).background(Color.White), Alignment.Center) {
+                    val photo = user?.photoUrl
+                    if (photo != null) AsyncImage(photo, "صورتك", Modifier.fillMaxSize(),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                    else Text("👤", fontSize = 20.sp)
+                }
+                Text(name, color = Color.White, fontSize = 11.sp, maxLines = 1)
+            }
+            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("سوق الجمعة", color = Color.White, fontSize = 20.sp)
+                AsyncImage(LOGO, "شعار المتجر", Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(Color.White))
+            }
+            if (back != null) IconButton(back, Modifier.align(Alignment.CenterEnd)) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع", tint = Color.White)
+            }
         }
         if (home) Row(Modifier.fillMaxWidth().background(Color(0xFF045A42)).horizontalScroll(rememberScrollState())) {
             listOf("home" to "الرئيسية", "cats" to "كل الأقسام", "all" to "المنتجات", "food" to "المطاعم",
@@ -283,11 +307,24 @@ fun Header(back: (() -> Unit)?, go: (String) -> Unit, home: Boolean) {
 }
 
 @Composable
+fun SouqSettings(go: (String) -> Unit) = Column(Modifier.fillMaxSize().padding(16.dp)) {
+    Text("⚙️ الإعدادات", fontSize = 22.sp)
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("الوضع الليلي", Modifier.weight(1f))
+        Switch(dark, { dark = it })
+    }
+    Big("👤 حسابي") { go("me") }
+    Big("📦 طلباتي") { go("orders") }
+    Big("🛠️ الإدارة") { go("admin") }
+    Big("💬 خدمة العملاء") { go("support") }
+}
+
+@Composable
 fun HeaderItem(label: String, icon: String, count: Int, onClick: () -> Unit) =
-    Column(Modifier.width(58.dp).clickable(onClick = onClick).padding(vertical = 4.dp),
+    Column(Modifier.width(56.dp).clickable(onClick = onClick).padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
-        BadgedBox(badge = { if (count > 0) Badge { Text("$count") } }) { Text(icon, fontSize = 17.sp, color = Color.White) }
-        Text(label, color = Color.White, fontSize = 10.sp, maxLines = 1)
+        BadgedBox(badge = { if (count > 0) Badge { Text("$count") } }) { Text(icon, fontSize = 15.sp, color = Color.White) }
+        Text(label, color = Color.White, fontSize = 9.sp, maxLines = 1)
     }
 
 @Composable
@@ -516,21 +553,41 @@ fun Checkout(done: () -> Unit) {
     val c = LocalContext.current
     var f by remember { mutableStateOf(List(5) { "" }) }
     var busy by remember { mutableStateOf(false) }
+    var insta by remember { mutableStateOf(false) }
+    var ref by remember { mutableStateOf("") }
+    val clip = androidx.compose.ui.platform.LocalClipboardManager.current
     val labels = listOf("الاسم", "الموبايل", "المحافظة", "المدينة", "العنوان")
     LazyColumn(contentPadding = PaddingValues(16.dp)) {
         item {
             labels.forEachIndexed { i, l -> Field(f[i], l) { v -> f = f.toMutableList().also { it[i] = v } } }
+            Text("طريقة الدفع", fontSize = 18.sp, modifier = Modifier.padding(top = 12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                FilterChip(!insta, { insta = false }, { Text("💵 الدفع عند الاستلام") }, Modifier.padding(4.dp))
+                FilterChip(insta, { insta = true }, { Text("📲 إنستاباي") }, Modifier.padding(4.dp))
+            }
+            if (insta) Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                Column(Modifier.padding(12.dp)) {
+                    Text("حوّل ${"%.2f".format(Store.total() - Store.discount())} ج.م على:")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(INSTAPAY, Modifier.weight(1f), fontSize = 17.sp)
+                        TextButton({ clip.setText(androidx.compose.ui.text.AnnotatedString(INSTAPAY)); c.toast("اتنسخ") }) { Text("📋 نسخ") }
+                    }
+                    Field(ref, "رقم العملية أو آخر 4 أرقام") { ref = it }
+                }
+            }
             Button({
                 val user = auth.currentUser
                 val lines = Store.lines()
                 if (user == null || lines.isEmpty() || f[0].length < 2 || f[1].length < 8 || f[3].length < 2 || f[4].length < 5) {
                     c.toast("كمّل البيانات")
+                } else if (insta && ref.count { it.isDigit() } < 4) {
+                    c.toast("اكتب رقم العملية أو آخر 4 أرقام")
                 } else {
                     busy = true
                     db.collection("orders").add(mapOf(
                         "code" to "SH${System.currentTimeMillis()}", "userId" to user.uid, "customerEmail" to (user.email ?: ""),
                         "name" to f[0], "phone" to f[1], "governorate" to f[2], "city" to f[3], "address" to f[4],
-                        "pay" to "الدفع عند الاستلام", "total" to Store.total() - Store.discount(), "subtotal" to Store.total(),
+                        "pay" to if (insta) "إنستاباي" else "الدفع عند الاستلام", "payRef" to if (insta) ref.trim() else "", "total" to Store.total() - Store.discount(), "subtotal" to Store.total(),
                         "coupon" to (if (Store.discount() > 0) Store.coupon?.text("code") else null),
                         "couponDiscount" to Store.discount(),
                         "items" to lines.map { (p, n) -> mapOf("id" to p.id, "name" to p.name, "price" to p.sale, "qty" to n, "quantity" to n) },
