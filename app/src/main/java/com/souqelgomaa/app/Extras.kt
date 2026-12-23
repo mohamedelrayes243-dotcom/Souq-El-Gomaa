@@ -1,6 +1,20 @@
 @file:Suppress("DEPRECATION", "MissingPermission")
 package com.souqelgomaa.app
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.sp
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -57,7 +71,7 @@ fun VoiceButton(onText: (String) -> Unit) {
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let(onText)
     }
-    IconButton({
+    FilledTonalButton(contentPadding = PaddingValues(horizontal = 10.dp), onClick = {
         try {
             launcher.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -65,7 +79,7 @@ fun VoiceButton(onText: (String) -> Unit) {
         } catch (e: Exception) {
             c.toast("البحث الصوتي مش مدعوم على الموبايل ده")
         }
-    }) { Text("🎤") }
+    }) { Text("🎤 صوت", fontSize = 12.sp) }
 }
 
 private fun answer(q: String): Pair<String, List<Product>> {
@@ -81,15 +95,52 @@ private fun answer(q: String): Pair<String, List<Product>> {
     }
 }
 
+// زر عائم زي ماسنجر: يتسحب، والضغط عليه يفتح شات صغير
 @Composable
-fun Assistant() {
+fun AssistantBubble() {
+    var open by remember { mutableStateOf(false) }
+    var x by remember { mutableStateOf(0f) }
+    var y by remember { mutableStateOf(0f) }
     var q by remember { mutableStateOf("") }
-    var reply by remember { mutableStateOf("أهلاً بيك 👋 أنا مساعد سوق الجمعة، تدور على إيه؟" to emptyList<Product>()) }
-    Text(reply.first, Modifier.padding(bottom = 8.dp))
-    reply.second.forEach { p ->
-        TextButton({ sheet = "product:${p.id}" }) { Text("${p.name} — ${p.sale} ج.م") }
+    var chat by remember { mutableStateOf(listOf(Triple(false, "مرحبًا 👋 أنا مساعد سوق الجمعة، تدور على إيه؟", emptyList<Product>()))) }
+    fun ask(text: String) {
+        if (text.isBlank()) return
+        val (reply, found) = answer(text.trim())
+        chat = chat + Triple(true, text.trim(), emptyList<Product>()) + Triple(false, reply, found)
+        q = ""
     }
-    OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), placeholder = { Text("اكتب أو اتكلم") },
-        trailingIcon = { VoiceButton { q = it; reply = answer(it) } })
-    Button({ if (q.isNotBlank()) reply = answer(q.trim()) }, Modifier.fillMaxWidth()) { Text("اسأل") }
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.align(Alignment.CenterEnd).padding(8.dp)
+            .absoluteOffset { IntOffset(x.toInt(), y.toInt()) }
+            .size(54.dp).clip(CircleShape).background(Color(0xFF0084FF))
+            .pointerInput(Unit) { detectDragGestures { change, drag -> change.consume(); x += drag.x; y += drag.y } }
+            .clickable { open = !open }, Alignment.Center) { Text("🤖", fontSize = 26.sp) }
+        if (open) Card(Modifier.align(Alignment.BottomEnd).imePadding().padding(start = 12.dp, end = 12.dp, bottom = 96.dp)
+            .width(290.dp).height(390.dp), shape = RoundedCornerShape(20.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 12.dp)) {
+            Row(Modifier.fillMaxWidth().background(Color(0xFF0084FF)).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("مساعد المتجر", Modifier.weight(1f), color = Color.White)
+                TextButton({ open = false }) { Text("✕", color = Color.White) }
+            }
+            val state = rememberLazyListState()
+            LaunchedEffect(chat.size) { state.animateScrollToItem(chat.lastIndex) }
+            LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(8.dp), state = state,
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(chat) { (mine, text, products) ->
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = if (mine) Alignment.Start else Alignment.End) {
+                        Text(text, Modifier.clip(RoundedCornerShape(14.dp))
+                            .background(if (mine) Color(0xFF0084FF) else MaterialTheme.colorScheme.surfaceVariant).padding(10.dp),
+                            color = if (mine) Color.White else MaterialTheme.colorScheme.onSurface)
+                        products.forEach { p -> TextButton({ open = false; sheet = "product:${p.id}" }) { Text("${p.name} — ${p.sale} ج.م") } }
+                    }
+                }
+            }
+            Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(q, { q = it }, Modifier.weight(1f), singleLine = true, placeholder = { Text("اكتب رسالتك") })
+                VoiceButton { ask(it) }
+                TextButton({ ask(q) }) { Text("➤", fontSize = 20.sp) }
+            }
+        }
+    }
 }
