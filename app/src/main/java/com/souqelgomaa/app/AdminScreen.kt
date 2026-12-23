@@ -1,6 +1,8 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package com.souqelgomaa.app
 
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.verticalScroll
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
@@ -52,7 +54,7 @@ fun AdminScreen() {
         }
         return
     }
-    val tabs = listOf("الإحصائيات", "الطلبات", "المنتجات", "العملاء", "الإشعارات", "➕ منتج", "الأقسام", "الكوبونات", "الخصومات", "الموافقات", "التقارير", "الانضمام", "طلبات التوصيل", "📢 الإعلانات", "🛵 موافقة المناديب", "💬 المحادثات")
+    val tabs = listOf("الإحصائيات", "الطلبات", "المنتجات", "العملاء", "الإشعارات", "➕ منتج", "الأقسام", "الكوبونات", "الخصومات", "الموافقات", "التقارير", "الانضمام", "طلبات التوصيل", "📢 الإعلانات", "🛵 موافقة المناديب", "💬 المحادثات", "🎨 تصميم المتجر")
     var tab by remember { mutableStateOf(0) }
     var data by remember { mutableStateOf(mapOf<String, List<DocumentSnapshot>>()) }
     DisposableEffect(Unit) {
@@ -87,7 +89,8 @@ fun AdminScreen() {
                 FilterChip(tab == i, { tab = i }, { Text(if (n > 0) "$t ($n)" else t) }, Modifier.padding(4.dp))
             }
         }
-        if (tab == 14) CourierAdmin()
+        if (tab == 16) SouqDesign(auth, db)
+        else if (tab == 14) CourierAdmin()
         else if (tab == 15) ManagerChats(db)
         else LazyColumn(contentPadding = PaddingValues(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when (tab) {
@@ -554,6 +557,78 @@ private fun SouqAdsAdmin(auth: FirebaseAuth, db: FirebaseFirestore) {
                     Text(if (end != null && end.after(Date())) "ينتهي: ${java.text.DateFormat.getDateTimeInstance().format(end)}" else "انتهى")
                     TextButton({ d.reference.delete().addOnFailureListener { c.toast("تعذر الحذف") } }) { Text("حذف") }
                 }
+            }
+        }
+    }
+}
+@Composable
+private fun SouqDesign(auth: FirebaseAuth, db: FirebaseFirestore) {
+    val c = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val doc = db.collection("settings").document("store")
+    var name by remember(Config.name) { mutableStateOf(Config.name) }
+    var phone by remember(Config.phone) { mutableStateOf(Config.phone) }
+    var whatsapp by remember(Config.whatsapp) { mutableStateOf(Config.whatsapp) }
+    var landline by remember(Config.landline) { mutableStateOf(Config.landline) }
+    var about by remember(Config.about) { mutableStateOf(Config.about) }
+    var busy by remember { mutableStateOf(false) }
+    var target by remember { mutableStateOf("logo") }
+    fun save(values: Map<String, Any>) {
+        doc.set(values, com.google.firebase.firestore.SetOptions.merge())
+            .addOnSuccessListener { c.toast("اتحفظ") }.addOnFailureListener { c.toast("تعذر الحفظ: ${it.message}") }
+    }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            busy = true
+            auth.currentUser!!.getIdToken(false).addOnSuccessListener { t ->
+                scope.launch {
+                    try {
+                        val url = withContext(Dispatchers.IO) {
+                            upload(c.contentResolver.openInputStream(uri)!!.use { it.readBytes() },
+                                c.contentResolver.getType(uri) ?: "image/jpeg", t.token!!)
+                        }
+                        save(if (target == "logo") mapOf("logo" to url) else mapOf("slides" to Config.slides + url))
+                    } catch (e: Exception) { c.toast(e.message ?: "تعذر رفع الصورة") }
+                    busy = false
+                }
+            }.addOnFailureListener { busy = false; c.toast("سجل دخول المدير تاني") }
+        }
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (busy) Text("جاري رفع الصورة...")
+        Field(name, "اسم المتجر") { name = it }
+        Field(phone, "رقم خدمة العملاء") { phone = it }
+        Field(whatsapp, "رقم الواتساب") { whatsapp = it }
+        Field(landline, "التليفون الأرضي") { landline = it }
+        Field(about, "كلام «عن المتجر»") { about = it }
+        Big("💾 حفظ النصوص") {
+            save(mapOf("name" to name.trim(), "phone" to phone.trim(), "whatsapp" to whatsapp.trim(),
+                "landline" to landline.trim(), "about" to about.trim()))
+        }
+        Text("لون المتجر")
+        Row(Modifier.horizontalScroll(rememberScrollState())) {
+            listOf("أخضر" to "006B4F", "أسود" to "111111", "أزرق" to "0D47A1", "أحمر" to "B71C1C", "بنفسجي" to "4A148C")
+                .forEach { (label, hex) -> FilterChip(false, { save(mapOf("color" to hex)) }, { Text(label) }, Modifier.padding(3.dp)) }
+        }
+        Big("🖼️ تغيير الشعار") { target = "logo"; pick.launch("image/*") }
+        Text("صور البانر الرئيسي (${Config.slides.size})")
+        Big("➕ إضافة صورة للبانر") { target = "slide"; pick.launch("image/*") }
+        Config.slides.forEach { url ->
+            coil.compose.AsyncImage(url, null, Modifier.fillMaxWidth().height(110.dp))
+            TextButton({ save(mapOf("slides" to Config.slides - url)) }) { Text("حذف الصورة") }
+        }
+        Text("ترتيب وإظهار أقسام الرئيسية")
+        val labels = mapOf("ads" to "📢 الإعلانات", "offers" to "🔥 العروض", "banner" to "🖼️ البانر", "food" to "🍽️ المأكولات")
+        Config.order.forEachIndexed { i, key ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(labels[key] ?: key, Modifier.weight(1f))
+                TextButton({
+                    val list = Config.order.toMutableList()
+                    java.util.Collections.swap(list, i, i - 1)
+                    save(mapOf("order" to list))
+                }, enabled = i > 0) { Text("▲") }
+                Switch(key !in Config.hidden, { show -> save(mapOf("hidden" to if (show) Config.hidden - key else Config.hidden + key)) })
             }
         }
     }
