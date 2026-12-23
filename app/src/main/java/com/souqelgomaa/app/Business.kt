@@ -1,0 +1,116 @@
+package com.souqelgomaa.app
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
+
+@Composable
+private fun watch(store: FirebaseFirestore, name: String): List<DocumentSnapshot> {
+    var list by remember { mutableStateOf(listOf<DocumentSnapshot>()) }
+    DisposableEffect(name) {
+        val l = store.collection(name).addSnapshotListener { s, _ -> if (s != null) list = s.documents }
+        onDispose { l.remove() }
+    }
+    return list
+}
+
+// مبيعات متجر واحد داخل الأوردر
+private fun share(o: DocumentSnapshot, id: String) = (o.get("items") as? List<*>).orEmpty()
+    .filterIsInstance<Map<*, *>>().filter { it["merchantId"] == id }
+    .sumOf { (it["price"].toString().toDoubleOrNull() ?: 0.0) * (it["qty"].toString().toDoubleOrNull() ?: 0.0) }
+
+// أوردرات المتجر: استلام ثم تجهيز ثم جاهز للمندوب
+@Composable
+fun StoreOrders(uid: String) {
+    val c = LocalContext.current
+    var orders by remember { mutableStateOf(listOf<DocumentSnapshot>()) }
+    DisposableEffect(uid) {
+        val l = db.collection("orders").whereArrayContains("merchantIds", uid)
+            .addSnapshotListener { s, _ -> if (s != null) orders = s.documents.sortedByDescending { it.text("code") } }
+        onDispose { l.remove() }
+    }
+    if (orders.isEmpty()) Text("مفيش أوردرات لسه", Modifier.padding(16.dp))
+    orders.forEach { o ->
+        Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            Column(Modifier.padding(12.dp)) {
+                Text("${o.text("code")} — ${share(o, uid)} ج.م — ${ar(o.text("status"))}")
+                (o.get("items") as? List<*>).orEmpty().filterIsInstance<Map<*, *>>()
+                    .filter { it["merchantId"] == uid }.forEach { Text("• ${it["name"]} × ${it["qty"]}") }
+                val next = when (o.text("status")) {
+                    "pending", "confirmed" -> "preparing" to "📥 استلام الأوردر"
+                    "preparing" -> "ready" to "✅ الأوردر جاهز للمندوب"
+                    else -> null
+                }
+                next?.let { (status, label) ->
+                    Big(label) { o.reference.update("status", status).addOnFailureListener { c.toast("تعذر: ${it.message}") } }
+                }
+            }
+        }
+    }
+}
+
+// داشبورد وكشف حساب المدير
+@Composable
+fun Accounts() {
+    val c = LocalContext.current
+    val app = remember { staffApp() }
+    if (com.google.firebase.auth.FirebaseAuth.getInstance(app).currentUser?.uid != ADMIN_ID) {
+        Text("ادخل الأول من «المناديب» بحساب المدير", Modifier.padding(24.dp)); return
+    }
+    val store = remember { FirebaseFirestore.getInstance(app) }
+    val orders = watch(store, "orders")
+    val shops = watch(store, "staff").filter { it.text("role") == "merchant" && it.text("status") == "approved" }
+    val rates = watch(store, "merchants").associate { it.id to it.num("commission") }
+    val done = orders.filter { it.text("status") == "delivered" }
+    LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item {
+            Text("📊 الداشبورد", fontSize = 22.sp)
+            Text("كل الأوردرات: ${orders.size} | اتسلمت: ${done.size}")
+            Text("المبيعات: ${"%.2f".format(done.sumOf { it.num("total") })} ج.م")
+            Text("🧾 كشف حساب المتاجر", fontSize = 20.sp, modifier = Modifier.padding(top = 12.dp))
+        }
+        items(shops, key = { it.id }) { s ->
+            val id = s.id
+            val mine = done.filter { share(it, id) > 0 }
+            val open = mine.filter { it.getBoolean("settled_$id") != true }
+            val rate = rates[id] ?: 0.0
+            val sales = open.sumOf { share(it, id) }
+            val fee = sales * rate / 100
+            var input by remember(rate) { mutableStateOf(rate.toString()) }
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp)) {
+                    Text(s.text("name"), fontSize = 18.sp)
+                    Field(input, "نسبة العمولة %") { input = it }
+                    TextButton({
+                        val v = input.toDoubleOrNull()
+                        if (v == null || v < 0 || v > 100) c.toast("نسبة غير صحيحة")
+                        else store.collection("merchants").document(id)
+                            .set(mapOf("name" to s.text("name"), "commission" to v), SetOptions.merge())
+                    }) { Text("💾 حفظ النسبة") }
+                    Text("إجمالي المبيعات: ${"%.2f".format(mine.sumOf { share(it, id) })}")
+                    Text("غير مسوّى: ${"%.2f".format(sales)} | العمولة: ${"%.2f".format(fee)} | للتاجر: ${"%.2f".format(sales - fee)}")
+                    open.forEach { o -> Text("• ${o.text("code")}: ${share(o, id)} ج.م — عمولة ${"%.2f".format(share(o, id) * rate / 100)}") }
+                    if (open.isNotEmpty()) ConfirmButton("✅ تسوية الحساب", "تأكيد إن التاجر استلم ${"%.2f".format(sales - fee)} ج.م؟") {
+                        val b = store.batch()
+                        open.take(400).forEach { b.update(it.reference, "settled_$id", true) }
+                        b.set(store.collection("settlements").document(), mapOf("merchantId" to id,
+                            "amount" to open.take(400).sumOf { share(it, id) } * (1 - rate / 100), "createdAt" to FieldValue.serverTimestamp()))
+                        b.set(store.collection("notifications").document(), mapOf("userId" to id, "title" to "تسوية الحساب",
+                            "body" to "تم استلام مبلغك المستحق", "read" to false, "createdAt" to FieldValue.serverTimestamp()))
+                        b.commit().addOnFailureListener { c.toast("تعذر: ${it.message}") }
+                    }
+                }
+            }
+        }
+    }
+}
