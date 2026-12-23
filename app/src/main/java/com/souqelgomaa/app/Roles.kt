@@ -93,15 +93,30 @@ private fun Gate(role: String, title: String, login: () -> Unit, content: @Compo
     val d = doc ?: return Text("جاري التحميل...", Modifier.padding(24.dp))
     var name by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
+    var store by remember { mutableStateOf("") }
+    var kind by remember { mutableStateOf("") }
+    var place by remember { mutableStateOf("") }
+    var photo by remember { mutableStateOf("") }
+    val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) runCatching { imageData(c, uri) }.onSuccess { photo = it }.onFailure { c.toast("تعذر قراءة الصورة") }
+    }
     when {
         !d.exists() -> Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("طلب انضمام: $title")
             Field(name, "الاسم") { name = it }
             Field(phone, "الموبايل") { phone = it }
+            if (role == "merchant") {
+                Field(store, "اسم المتجر / المطعم") { store = it }
+                Field(kind, "نوع المنتجات") { kind = it }
+                LocationButton(place) { place = it }
+                Big(if (photo.isEmpty()) "📷 صورة المتجر" else "✅ تم اختيار الصورة") { pickPhoto.launch("image/*") }
+            }
             Big("إرسال للمدير") {
-                if (name.trim().length < 2 || phone.trim().length < 8) c.toast("كمّل البيانات")
+                if (name.trim().length < 2 || phone.trim().length < 8 ||
+                    (role == "merchant" && (store.isBlank() || kind.isBlank() || place.isBlank() || photo.isEmpty()))) c.toast("كمّل البيانات")
                 else db.collection("staff").document(uid).set(mapOf("role" to role, "name" to name.trim(),
-                    "phone" to phone.trim(), "email" to (auth.currentUser?.email ?: ""), "status" to "pending",
+                    "phone" to phone.trim(), "storeName" to store.trim(), "productKind" to kind.trim(),
+                    "location" to place, "storeImage" to photo, "email" to (auth.currentUser?.email ?: ""), "status" to "pending",
                     "createdAt" to FieldValue.serverTimestamp()))
                     .addOnFailureListener { c.toast("تعذر الإرسال: ${it.message}") }
             }
@@ -113,7 +128,7 @@ private fun Gate(role: String, title: String, login: () -> Unit, content: @Compo
     }
 }
 
-private fun imageData(c: Context, uri: Uri): String {
+fun imageData(c: Context, uri: Uri): String {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     c.contentResolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, bounds) }
     var sample = 1
@@ -137,19 +152,20 @@ fun MerchantScreen(login: () -> Unit) = Gate("merchant", "تاجر", login) { ui
     var category by remember { mutableStateOf<Category?>(null) }
     var image by remember { mutableStateOf<Uri?>(null) }
     var busy by remember { mutableStateOf(false) }
+    val myRestaurant = liveDocs("my$uid") { db.collection("restaurants").whereEqualTo("merchantId", uid) }.firstOrNull()?.id.orEmpty()
     var tab by remember { mutableStateOf(0) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { image = it }
     fun send(type: String, productId: String, name: String, data: Map<String, Any>, done: () -> Unit = {}) {
         db.collection("requests").add(mapOf("type" to type, "status" to "pending", "merchantId" to uid,
             "merchantName" to merchant, "productId" to productId, "productName" to name, "data" to data,
             "createdAt" to FieldValue.serverTimestamp()))
-            .addOnSuccessListener { c.toast("اتبعت للمدير"); done() }
+            .addOnSuccessListener { c.toast("اتبعت للمدير"); notifyUser(ADMIN_ID, "🔴 طلب من تاجر", "التاجر $merchant: $name"); done() }
             .addOnFailureListener { busy = false; c.toast("تعذر الإرسال: ${it.message}") }
     }
     LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             Row(Modifier.horizontalScroll(rememberScrollState())) {
-                listOf("➕ إضافة", "🏷️ الخصومات والإزالة", "📋 طلباتي", "📦 الأوردرات").forEachIndexed { i, t ->
+                listOf("➕ إضافة", "🏷️ الخصومات والإزالة", "📋 طلباتي", "📦 الأوردرات", "⭐ عرض مدفوع", "💰 كشف الحساب").forEachIndexed { i, t ->
                     FilterChip(tab == i, { tab = i }, { Text(t) }, Modifier.padding(3.dp))
                 }
             }
@@ -172,7 +188,8 @@ fun MerchantScreen(login: () -> Unit) = Gate("merchant", "تاجر", login) { ui
                 else runCatching { imageData(c, uri) }.onFailure { c.toast("تعذر قراءة الصورة") }.onSuccess { img ->
                     busy = true
                     send("add", "", f[0].trim(), mapOf("name" to f[0].trim(), "price" to price, "stock" to stock,
-                        "description" to f[3], "specs" to f[4], "categoryId" to cat.id, "categoryName" to cat.name, "imageData" to img)) {
+                        "description" to f[3], "specs" to f[4], "categoryId" to cat.id, "categoryName" to cat.name, "imageData" to img,
+                        "restaurantId" to myRestaurant)) {
                         f = List(5) { "" }; image = null; busy = false
                     }
                 }
@@ -201,10 +218,12 @@ fun MerchantScreen(login: () -> Unit) = Gate("merchant", "تاجر", login) { ui
             }
         }
         if (tab == 3) item { StoreOrders(uid) }
+        if (tab == 4) item { HomeOfferForm(uid, merchant, products) }
+        if (tab == 5) item { MerchantStatement(uid) }
         if (tab == 2) {
             if (requests.isEmpty()) item { Text("مفيش طلبات لسه") }
             items(requests, key = { it.id }) { r ->
-                val kind = mapOf("add" to "إضافة", "delete" to "إزالة", "discount" to "خصم")[r.text("type")]
+                val kind = mapOf("add" to "إضافة", "delete" to "إزالة", "discount" to "خصم", "homeoffer" to "عرض خاص")[r.text("type")]
                 val state = mapOf("pending" to "⏳ مستني", "approved" to "✅ مقبول", "rejected" to "❌ مرفوض")[r.text("status")]
                 Card(Modifier.fillMaxWidth()) { Text("$kind: ${r.text("productName")} — $state", Modifier.padding(12.dp)) }
             }
