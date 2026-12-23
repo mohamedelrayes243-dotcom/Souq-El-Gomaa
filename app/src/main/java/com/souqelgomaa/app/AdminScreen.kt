@@ -87,18 +87,7 @@ fun AdminScreen() {
         LazyColumn(contentPadding = PaddingValues(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when (tab) {
                 5 -> item { AddProduct(auth, db) }
-                6 -> {
-                    item {
-                        Field(title, "اسم القسم الجديد") { title = it }
-                        Field(body, "أيقونة (إيموجي)") { body = it }
-                        Big("إضافة القسم") {
-                            if (title.isNotBlank()) db.collection("categories").add(mapOf("name" to title.trim(), "icon" to body.ifBlank { "🛍️" },
-                                "parentId" to "", "order" to 0, "active" to true, "createdAt" to FieldValue.serverTimestamp()))
-                                .addOnSuccessListener { title = ""; body = ""; c.toast("اتضاف") }.addOnFailureListener(::fail)
-                        }
-                    }
-                    items(data["categories"].orEmpty(), key = { it.id }) { Toggle(it, "${it.text("icon")} ${it.text("name")}", ::fail) }
-                }
+                6 -> item { SouqCategories(auth, db) }
                 7 -> {
                     item {
                         Field(title, "كود الكوبون") { title = it }
@@ -444,6 +433,66 @@ private fun Request(r: DocumentSnapshot, auth: FirebaseAuth, db: FirebaseFiresto
             Row {
                 TextButton({ approve() }, enabled = !busy) { Text("موافقة") }
                 TextButton({ commit(false, "") }, enabled = !busy) { Text("رفض") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SouqCategories(auth: FirebaseAuth, db: FirebaseFirestore) {
+    val c = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var list by remember { mutableStateOf(listOf<DocumentSnapshot>()) }
+    DisposableEffect(Unit) {
+        val l = db.collection("categories").addSnapshotListener { s, _ -> if (s != null) list = s.documents }
+        onDispose { l.remove() }
+    }
+    var name by remember { mutableStateOf("") }
+    var image by remember { mutableStateOf<android.net.Uri?>(null) }
+    var target by remember { mutableStateOf<DocumentSnapshot?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    fun send(uri: android.net.Uri, save: (String) -> Unit) {
+        busy = true
+        auth.currentUser!!.getIdToken(false).addOnSuccessListener { t ->
+            scope.launch {
+                try {
+                    val url = withContext(Dispatchers.IO) {
+                        upload(c.contentResolver.openInputStream(uri)!!.use { it.readBytes() },
+                            c.contentResolver.getType(uri) ?: "image/jpeg", t.token!!)
+                    }
+                    save(url)
+                } catch (e: Exception) { c.toast(e.message ?: "تعذر رفع الصورة") }
+                busy = false
+            }
+        }.addOnFailureListener { busy = false; c.toast("سجل دخول المدير تاني") }
+    }
+    val pickNew = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { image = it }
+    val pickOld = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        val d = target
+        if (uri != null && d != null) send(uri) { url -> d.reference.update("image", url).addOnSuccessListener { c.toast("اتغيرت الصورة") } }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Field(name, "اسم القسم الجديد") { name = it }
+        Big(if (image == null) "📷 صورة القسم من الموبايل" else "✅ تم اختيار الصورة") { pickNew.launch("image/*") }
+        image?.let { coil.compose.AsyncImage(it, null, Modifier.fillMaxWidth().height(140.dp)) }
+        Big(if (busy) "جاري الرفع..." else "➕ إضافة القسم") {
+            val uri = image
+            if (busy) return@Big
+            if (name.isBlank() || uri == null) c.toast("اكتب الاسم واختار صورة")
+            else send(uri) { url ->
+                db.collection("categories").add(mapOf("name" to name.trim(), "icon" to "🛍️", "image" to url,
+                    "parentId" to "", "order" to 0, "active" to true, "createdAt" to FieldValue.serverTimestamp()))
+                    .addOnSuccessListener { name = ""; image = null; c.toast("اتضاف") }
+                    .addOnFailureListener { c.toast("تعذر الحفظ: ${it.message}") }
+            }
+        }
+        list.forEach { d ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(8.dp)) {
+                    if (d.text("image").isNotEmpty()) coil.compose.AsyncImage(d.text("image"), null, Modifier.fillMaxWidth().height(100.dp))
+                    Toggle(d, d.text("name")) { c.toast("تعذر الحفظ: ${it.message}") }
+                    TextButton({ target = d; pickOld.launch("image/*") }, enabled = !busy) { Text("📷 تغيير الصورة") }
+                }
             }
         }
     }
