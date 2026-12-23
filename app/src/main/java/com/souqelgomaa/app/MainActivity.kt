@@ -43,6 +43,8 @@ import com.google.firebase.firestore.FirebaseFirestore
 import java.util.Date
 
 val Green = Color(0xFF006B4F)
+// الصق هنا Web client ID من Firebase ← Authentication ← Google
+const val WEB_CLIENT_ID = ""
 const val SITE = "https://mohamedelrayes243-dotcom.github.io/Sharkia-Shopping/"
 const val LOGO = "file:///android_asset/logo.png"
 val Deep = Color(0xFF063D2E)
@@ -162,7 +164,7 @@ fun App() {
     val nav = rememberNavController()
     val route = nav.currentBackStackEntryAsState().value?.destination?.route ?: "home"
     val tabs = listOf(Triple("home", "الرئيسية", "🏠"), Triple("cats", "الأقسام", "🗂️"),
-        Triple("favs", "المفضلة", "♡"), Triple("cart", "السلة", "🛒"),
+        Triple("delivery", "توصيل للمنزل", "🚚"), Triple("support", "خدمة العملاء", "💬"),
         Triple("me", "حسابي", "👤"))
     var admin by remember { mutableStateOf(false) }
     val c = LocalContext.current
@@ -172,15 +174,15 @@ fun App() {
     Scaffold(
         topBar = {
             Header(back = if (tabs.none { it.first == route }) ({ nav.popBackStack(); Unit }) else null,
-                go = { r -> if (r == "admin") admin = true else if (tabs.any { it.first == r }) go(r) else nav.navigate(r) },
+                go = { r -> if (r == "admin") admin = true else if (tabs.any { it.first == r }) go(r) else nav.navigate(r) { launchSingleTop = true } },
                 home = route == "home")
         },
         bottomBar = {
             NavigationBar {
                 tabs.forEach { (r, label, icon) ->
-                    val count = if (r == "cart") Store.cart.size else if (r == "favs") Store.favs.size else 0
-                    NavigationBarItem(selected = route == r, onClick = { go(r) }, label = { Text(label) },
-                        icon = { BadgedBox(badge = { if (count > 0) Badge { Text("$count") } }) { Text(icon, fontSize = 22.sp) } })
+                    NavigationBarItem(selected = route == r, onClick = { go(r) },
+                        label = { Text(label, fontSize = 10.sp, maxLines = 1) },
+                        icon = { Text(icon, fontSize = 20.sp) })
                 }
             }
         }
@@ -190,7 +192,8 @@ fun App() {
             text = {
                 Column {
                     Big("👑 إدارة المدير") { admin = false; nav.navigate("admin") }
-                    Big("🛍️ إدارة التاجر") { c.view(SITE + "admin.html?role=merchant") }
+                    Big("🛍️ صفحة التاجر") { admin = false; nav.navigate("merchant") }
+                    Big("🛵 صفحة المندوب") { admin = false; nav.navigate("courier") }
                 }
             })
         NavHost(nav, "home", Modifier.padding(pad)) {
@@ -216,6 +219,10 @@ fun App() {
             }
             composable("all") { Grid(Store.products, open) }
             composable("admin") { AdminScreen() }
+            composable("merchant") { MerchantScreen { go("me") } }
+            composable("courier") { CourierScreen { go("me") } }
+            composable("delivery") { DeliveryInfo { nav.navigate("all") } }
+            composable("support") { Support() }
             composable("food") {
                 val roots = Store.categories.filter { "مأكولات" in it.name || "مطاعم" in it.name }.map { it.id }
                 val ids = roots + Store.categories.filter { it.parent in roots }.map { it.id }
@@ -227,7 +234,7 @@ fun App() {
             composable("product/{id}") { e ->
                 Store.products.find { it.id == e.arguments?.getString("id") }?.let { Details(it) }
             }
-            composable("cart") { Cart { nav.navigate(if (auth.currentUser == null) "me" else "checkout") } }
+            composable("cart") { Cart({ nav.navigate("all") }) { nav.navigate(if (auth.currentUser == null) "me" else "checkout") } }
             composable("me") { Account({ go("home") }) { nav.navigate("orders") } }
             composable("checkout") { Checkout { go("home") } }
             composable("orders") { Orders() }
@@ -241,22 +248,32 @@ fun Big(text: String, onClick: () -> Unit) =
 
 @Composable
 fun Header(back: (() -> Unit)?, go: (String) -> Unit, home: Boolean) {
-    Column(Modifier.fillMaxWidth().background(Green).statusBarsPadding()) {
-        Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (back != null) IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع", tint = Color.White) }
-            AsyncImage(LOGO, "الشعار", Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Color.White))
-            Text("سوق الجمعة", Modifier.weight(1f).padding(horizontal = 8.dp), color = Color.White, fontSize = 20.sp)
-            TextButton({ dark = !dark }) { Text("🌓") }
-            TextButton({ go("notifications") }) { Text("🔔") }
-            TextButton({ go("messages") }) { Text("✉️") }
-        }
-        if (home) Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("me" to "👤 حسابي", "favs" to "♡ المفضلة", "cart" to "🛒 السلة").forEach { (r, t) ->
-                OutlinedButton({ go(r) }, shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) { Text(t) }
+    val uid = auth.currentUser?.uid
+    var counts by remember { mutableStateOf(mapOf<String, Int>()) }
+    DisposableEffect(uid) {
+        counts = emptyMap()
+        val l = if (uid == null) emptyList() else listOf("notifications", "messages").map { n ->
+            db.collection(n).whereEqualTo("userId", uid).addSnapshotListener { s, _ ->
+                if (s != null) counts = counts + (n to s.documents.count { it.getBoolean("read") != true })
             }
         }
-        if (home) Row(Modifier.background(Color(0xFF045A42)).horizontalScroll(rememberScrollState())) {
+        onDispose { l.forEach { it.remove() } }
+    }
+    Column(Modifier.fillMaxWidth().background(Green).statusBarsPadding()) {
+        Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (back != null) IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع", tint = Color.White) }
+            AsyncImage(LOGO, "الشعار", Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(Color.White))
+            Text("سوق الجمعة", Modifier.weight(1f).padding(horizontal = 8.dp), color = Color.White, fontSize = 18.sp)
+        }
+        // في العربي نهاية الصف = الشمال
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.End) {
+            HeaderItem("المفضلة", "♡", Store.favs.size) { go("favs") }
+            HeaderItem("السلة", "🛒", Store.cart.size) { go("cart") }
+            HeaderItem("الإشعارات", "🔔", counts["notifications"] ?: 0) { go("notifications") }
+            HeaderItem("الرسائل", "✉️", counts["messages"] ?: 0) { go("messages") }
+            HeaderItem(if (dark) "نهاري" else "ليلي", if (dark) "☀️" else "🌙", 0) { dark = !dark }
+        }
+        if (home) Row(Modifier.fillMaxWidth().background(Color(0xFF045A42)).horizontalScroll(rememberScrollState())) {
             listOf("home" to "الرئيسية", "cats" to "كل الأقسام", "all" to "المنتجات", "food" to "المطاعم",
                 "orders" to "طلباتي", "admin" to "الإدارة").forEach { (r, t) ->
                 TextButton({ go(r) }) { Text(t, color = Color.White) }
@@ -264,6 +281,14 @@ fun Header(back: (() -> Unit)?, go: (String) -> Unit, home: Boolean) {
         }
     }
 }
+
+@Composable
+fun HeaderItem(label: String, icon: String, count: Int, onClick: () -> Unit) =
+    Column(Modifier.width(58.dp).clickable(onClick = onClick).padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        BadgedBox(badge = { if (count > 0) Badge { Text("$count") } }) { Text(icon, fontSize = 17.sp, color = Color.White) }
+        Text(label, color = Color.White, fontSize = 10.sp, maxLines = 1)
+    }
 
 @Composable
 fun Home(open: (String) -> Unit, go: (String) -> Unit) {
@@ -291,9 +316,6 @@ fun Home(open: (String) -> Unit, go: (String) -> Unit) {
             }
         }, open, header = { Column {
             Banner { go("all") }
-            Updates(go)
-            Service("🚚", "توصيل للمنزل", "تسوق من مكانك بسهولة") { go("all") }
-            Service("💬", "خدمة العملاء", "أرقام التواصل") { c.view("https://wa.me/2001008409868") }
             Text("المنتجات", Modifier.padding(12.dp), fontSize = 22.sp)
         } }) {
             var about by remember { mutableStateOf(false) }
@@ -384,32 +406,45 @@ fun Details(p: Product) {
 }
 
 @Composable
-fun Cart(checkout: () -> Unit) {
+fun Cart(shop: () -> Unit, checkout: () -> Unit) {
     val c = LocalContext.current
     var code by remember { mutableStateOf("") }
-    LazyColumn(contentPadding = PaddingValues(12.dp)) {
-        items(Store.lines()) { (p, n) ->
-            ListItem(headlineContent = { Text(p.name) }, supportingContent = { Text("${p.sale} ج.م") },
-                trailingContent = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton({ Store.qty(p.id, n - 1) }) { Text("−") }
-                        Text("$n")
-                        TextButton({ Store.qty(p.id, n + 1) }) { Text("+") }
+    val lines = Store.lines()
+    if (lines.isEmpty()) {
+        Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(160.dp).clip(RoundedCornerShape(80.dp)).background(Green.copy(alpha = 0.12f)),
+                Alignment.Center) { Text("🛒", fontSize = 72.sp) }
+            Text("سلتك فاضية", fontSize = 24.sp, modifier = Modifier.padding(top = 20.dp))
+            Text("اكتشف المنتجات والعروض واملأ سلتك", Modifier.padding(8.dp))
+            Big("قم بالتسوق واملأ السلة 🛍️", shop)
+        }
+        return
+    }
+    LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(lines) { (p, n) ->
+            Card(Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AsyncImage(p.image, p.name, Modifier.size(70.dp).clip(RoundedCornerShape(12.dp)))
+                    Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                        Text(p.name, maxLines = 2)
+                        Text("${p.sale} ج.م", color = MaterialTheme.colorScheme.primary)
                     }
-                })
+                    TextButton({ Store.qty(p.id, n - 1) }) { Text("−", fontSize = 20.sp) }
+                    Text("$n")
+                    TextButton({ Store.qty(p.id, n + 1) }) { Text("+", fontSize = 20.sp) }
+                }
+            }
         }
         item {
-            if (Store.lines().isEmpty()) Text("السلة فاضية")
-            else {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(code, { code = it }, Modifier.weight(1f), label = { Text("أدخل كود الخصم") })
-                    Button({ Store.applyCoupon(code, c) }, Modifier.padding(start = 8.dp)) { Text("تطبيق") }
-                }
-                Text("إجمالي المنتجات: ${"%.2f".format(Store.total())} ج.م")
-                if (Store.discount() > 0) Text("خصم الكوبون: ${Store.discount()} ج.م")
-                Text("الإجمالي النهائي: ${"%.2f".format(Store.total() - Store.discount())} ج.م", fontSize = 20.sp)
-                Button(checkout, Modifier.fillMaxWidth()) { Text("إتمام الطلب") }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(code, { code = it }, Modifier.weight(1f), label = { Text("أدخل كود الخصم") })
+                Button({ Store.applyCoupon(code, c) }, Modifier.padding(start = 8.dp)) { Text("تطبيق") }
             }
+            Text("إجمالي المنتجات: ${"%.2f".format(Store.total())} ج.م")
+            if (Store.discount() > 0) Text("خصم الكوبون: ${Store.discount()} ج.م")
+            Text("الإجمالي النهائي: ${"%.2f".format(Store.total() - Store.discount())} ج.م", fontSize = 20.sp)
+            Big("إتمام الطلب", checkout)
         }
     }
 }
@@ -466,11 +501,12 @@ fun Account(guest: () -> Unit, orders: () -> Unit) {
                     c.toast(if (it.isSuccessful) "بعتنالك رابط على الإيميل" else "تعذر الإرسال")
                 }
             }) { Text("نسيت كلمة المرور؟") }
+            GoogleButton { user = auth.currentUser }
             OutlinedButton(guest, Modifier.fillMaxWidth()) { Text("المتابعة كزائر") }
         } else {
             Text("مرحبًا ${user?.email}")
             Button(orders, Modifier.fillMaxWidth()) { Text("طلباتي") }
-            OutlinedButton({ auth.signOut(); user = null }, Modifier.fillMaxWidth()) { Text("تسجيل الخروج") }
+            OutlinedButton({ auth.signOut(); googleClient(c)?.signOut(); user = null }, Modifier.fillMaxWidth()) { Text("تسجيل الخروج") }
         }
     }
 }
@@ -559,28 +595,23 @@ fun Banner(shop: () -> Unit) {
 }
 
 @Composable
-fun Updates(go: (String) -> Unit) {
-    val uid = auth.currentUser?.uid ?: return
-    var counts by remember { mutableStateOf(mapOf<String, Int>()) }
-    DisposableEffect(uid) {
-        val l = listOf("notifications", "messages").map { n ->
-            db.collection(n).whereEqualTo("userId", uid).addSnapshotListener { s, _ ->
-                if (s != null) counts = counts + (n to s.documents.count { it.getBoolean("read") != true })
-            }
-        }
-        onDispose { l.forEach { it.remove() } }
-    }
-    Row(Modifier.fillMaxWidth().padding(6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(Triple("notifications", "🔔 الإشعارات", 0), Triple("messages", "✉️ الرسائل", 0)).forEach { (r, t, _) ->
-            Card(Modifier.weight(1f).clickable { go(r) }) { Text("$t (${counts[r] ?: 0} جديد)", Modifier.padding(14.dp)) }
-        }
-    }
+fun DeliveryInfo(shop: () -> Unit) = Column(Modifier.fillMaxSize().padding(24.dp),
+    verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+    Text("🚚", fontSize = 72.sp)
+    Text("توصيل للمنزل", fontSize = 24.sp)
+    Text("اطلب من مكانك والمندوب يوصلك", Modifier.padding(12.dp))
+    Big("تسوق الآن", shop)
 }
 
 @Composable
-fun Service(icon: String, title: String, sub: String, onClick: () -> Unit) {
-    Card(Modifier.fillMaxWidth().padding(6.dp).clickable { onClick() }, shape = RoundedCornerShape(18.dp)) {
-        ListItem(leadingContent = { Text(icon, fontSize = 30.sp) }, headlineContent = { Text(title) },
-            supportingContent = { Text(sub) })
+fun Support() {
+    val c = LocalContext.current
+    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("💬", fontSize = 72.sp)
+        Text("خدمة العملاء", fontSize = 24.sp, modifier = Modifier.padding(12.dp))
+        Big("اتصال: 01008409868") { c.view("tel:01008409868") }
+        Big("واتساب: 01008409868") { c.view("https://wa.me/2001008409868") }
+        Big("اتصال: 0553839105") { c.view("tel:0553839105") }
     }
 }
