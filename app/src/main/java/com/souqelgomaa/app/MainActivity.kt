@@ -44,7 +44,7 @@ import java.util.Date
 
 val Green = Color(0xFF006B4F)
 const val SITE = "https://mohamedelrayes243-dotcom.github.io/Sharkia-Shopping/"
-const val LOGO = SITE + "1797798220752.png"
+const val LOGO = "file:///android_asset/logo.png"
 val Deep = Color(0xFF063D2E)
 var dark by mutableStateOf(false)
 fun Context.view(url: String) = runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
@@ -268,14 +268,27 @@ fun Header(back: (() -> Unit)?, go: (String) -> Unit, home: Boolean) {
 @Composable
 fun Home(open: (String) -> Unit, go: (String) -> Unit) {
     var q by remember { mutableStateOf("") }
+    var sort by remember { mutableStateOf("الكل") }
     val c = LocalContext.current
     Column {
         OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(10.dp), singleLine = true,
             shape = RoundedCornerShape(16.dp), placeholder = { Text("ابحث عن منتج، ماركة أو قسم...") },
             leadingIcon = { Icon(Icons.Filled.Search, null) },
             trailingIcon = { val focus = androidx.compose.ui.platform.LocalFocusManager.current; TextButton({ focus.clearFocus() }) { Text("بحث") } })
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
+            listOf("الكل", "العروض", "الأرخص", "الأغلى").forEach { k ->
+                FilterChip(sort == k, { sort = k }, { Text(k) }, Modifier.padding(3.dp))
+            }
+        }
         Grid(Store.products.filter { p ->
             p.name.contains(q.trim(), true) || Store.categories.any { it.id == p.category && it.name.contains(q.trim()) }
+        }.let { list ->
+            when (sort) {
+                "العروض" -> list.filter { it.sale < it.price }
+                "الأرخص" -> list.sortedBy { it.sale }
+                "الأغلى" -> list.sortedByDescending { it.sale }
+                else -> list
+            }
         }, open, header = { Column {
             Banner { go("all") }
             Updates(go)
