@@ -149,7 +149,7 @@ fun MerchantScreen(login: () -> Unit) = Gate("merchant", "تاجر", login) { ui
     LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             Row(Modifier.horizontalScroll(rememberScrollState())) {
-                listOf("➕ إضافة", "🏷️ الخصومات والإزالة", "📋 طلباتي").forEachIndexed { i, t ->
+                listOf("➕ إضافة", "🏷️ الخصومات والإزالة", "📋 طلباتي", "📦 الأوردرات").forEachIndexed { i, t ->
                     FilterChip(tab == i, { tab = i }, { Text(t) }, Modifier.padding(3.dp))
                 }
             }
@@ -200,6 +200,7 @@ fun MerchantScreen(login: () -> Unit) = Gate("merchant", "تاجر", login) { ui
                 }
             }
         }
+        if (tab == 3) item { StoreOrders(uid) }
         if (tab == 2) {
             if (requests.isEmpty()) item { Text("مفيش طلبات لسه") }
             items(requests, key = { it.id }) { r ->
