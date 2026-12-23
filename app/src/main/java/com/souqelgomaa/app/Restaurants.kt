@@ -1,0 +1,160 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+package com.souqelgomaa.app
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private val DEMO = mapOf(
+    "مطعم البركة" to listOf("كفتة مشوية" to 120, "فراخ مشوية" to 160, "طبق أرز" to 30),
+    "بيتزا الجمعة" to listOf("بيتزا مارجريتا" to 90, "بيتزا فراخ" to 130, "فطيرة جبنة" to 70),
+    "كشري الأصيل" to listOf("كشري وسط" to 30, "كشري كبير" to 45, "رز باللبن" to 25),
+    "برجر هاوس" to listOf("برجر لحمة" to 110, "برجر فراخ" to 95, "بطاطس" to 35),
+    "شاورما الشام" to listOf("ساندوتش شاورما" to 65, "وجبة شاورما" to 120, "بطاطس بالثومية" to 40),
+    "أسماك البحر" to listOf("بلطي مشوي" to 140, "جمبري مقلي" to 220, "أرز صيادية" to 40),
+    "فول وطعمية" to listOf("ساندوتش فول" to 10, "ساندوتش طعمية" to 10, "طبق فول" to 25),
+    "حلويات السلطان" to listOf("كنافة" to 80, "بسبوسة" to 60, "جلاش" to 75),
+    "مشويات الريف" to listOf("ريش ضاني" to 250, "طرب" to 180, "طحينة" to 20),
+    "عصائر الفرسان" to listOf("عصير مانجو" to 40, "عصير قصب" to 15, "كوكتيل" to 55))
+
+private fun foodData(name: String, price: Double, restaurant: String, restaurantName: String, image: String = "") = mapOf(
+    "name" to name, "price" to price, "restaurantId" to restaurant, "categoryId" to "", "categoryName" to restaurantName,
+    "description" to "من $restaurantName", "image" to image, "imageUrl" to image, "stock" to 100, "active" to true,
+    "showOnHome" to false, "discountActive" to false, "createdAt" to FieldValue.serverTimestamp())
+
+@Composable
+fun RestaurantsScreen(open: (String) -> Unit) {
+    val all = liveDocs("restaurants") { db.collection("restaurants").whereEqualTo("active", true) }
+    var chosen by remember { mutableStateOf("") }
+    val current = all.find { it.id == chosen } ?: all.firstOrNull()
+    if (current == null) { Text("لسه مفيش مطاعم", Modifier.padding(24.dp)); return }
+    Column {
+        Text("🍽️ اختار المطعم", Modifier.padding(start = 12.dp, top = 8.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
+            all.forEach { r -> FilterChip(current.id == r.id, { chosen = r.id }, { Text(r.text("name")) }, Modifier.padding(3.dp)) }
+        }
+        Text(current.text("name"), Modifier.padding(horizontal = 12.dp), fontSize = 22.sp)
+        Text("📍 ${current.text("address")}", Modifier.padding(horizontal = 12.dp))
+        Grid(Store.products.filter { it.extra["restaurantId"] == current.id }, open)
+    }
+}
+
+@Composable
+fun AdminRestaurants(auth: FirebaseAuth, db: FirebaseFirestore) {
+    val c = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val all = liveDocs("adminRestaurants") { db.collection("restaurants") }
+    var chosen by remember { mutableStateOf("") }
+    var newName by remember { mutableStateOf("") }
+    var newAddress by remember { mutableStateOf("") }
+    fun fail(e: Exception) = c.toast("تعذر: ${e.message}")
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Field(newName, "اسم مطعم جديد") { newName = it }
+        Field(newAddress, "العنوان") { newAddress = it }
+        Big("➕ إضافة المطعم") {
+            if (newName.isNotBlank()) db.collection("restaurants").add(mapOf("name" to newName.trim(),
+                "address" to newAddress.trim(), "active" to true))
+                .addOnSuccessListener { chosen = it.id; newName = ""; newAddress = "" }.addOnFailureListener(::fail)
+        }
+        if (all.isEmpty()) Big("إضافة 10 مطاعم تجريبية") {
+            val batch = db.batch()
+            DEMO.entries.forEachIndexed { i, (name, items) ->
+                val r = db.collection("restaurants").document("demo$i")
+                batch.set(r, mapOf("name" to name, "address" to "الشرقية", "active" to true))
+                items.forEachIndexed { j, (food, price) ->
+                    batch.set(db.collection("products").document("demo${i}_$j"), foodData(food, price.toDouble(), r.id, name))
+                }
+            }
+            batch.commit().addOnSuccessListener { c.toast("اتضافوا") }.addOnFailureListener(::fail)
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState())) {
+            all.forEach { r -> FilterChip(chosen == r.id, { chosen = r.id }, { Text(r.text("name")) }, Modifier.padding(3.dp)) }
+        }
+        val current = all.find { it.id == chosen }
+        if (current != null) key(current.id) { RestaurantEditor(current, auth, db, scope) }
+    }
+}
+
+@Composable
+private fun RestaurantEditor(r: DocumentSnapshot, auth: FirebaseAuth, db: FirebaseFirestore, scope: kotlinx.coroutines.CoroutineScope) {
+    val c = LocalContext.current
+    val items = liveDocs("food${r.id}") { db.collection("products").whereEqualTo("restaurantId", r.id) }
+    var name by remember { mutableStateOf(r.text("name")) }
+    var address by remember { mutableStateOf(r.text("address")) }
+    var food by remember { mutableStateOf("") }
+    var price by remember { mutableStateOf("") }
+    var image by remember { mutableStateOf<android.net.Uri?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { image = it }
+    fun fail(e: Exception) { busy = false; c.toast("تعذر: ${e.message}") }
+    fun save(url: String, value: Double) {
+        db.collection("products").add(foodData(food.trim(), value, r.id, name, url))
+            .addOnSuccessListener { food = ""; price = ""; image = null; busy = false; c.toast("اتضاف") }
+            .addOnFailureListener(::fail)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Field(name, "اسم المطعم") { name = it }
+        Field(address, "العنوان") { address = it }
+        Big("حفظ بيانات المطعم") { r.reference.update("name", name.trim(), "address", address.trim()).addOnFailureListener(::fail) }
+        HorizontalDivider()
+        Field(food, "اسم الأكلة") { food = it }
+        Field(price, "السعر") { price = it }
+        Big(if (image == null) "📷 صورة من الموبايل" else "✅ تم اختيار الصورة") { pick.launch("image/*") }
+        Big(if (busy) "جاري الحفظ..." else "➕ إضافة المنتج") {
+            val value = price.toDoubleOrNull()
+            val uri = image
+            if (busy) return@Big
+            if (food.isBlank() || value == null) { c.toast("اكتب الاسم والسعر"); return@Big }
+            busy = true
+            if (uri == null) save("", value)
+            else auth.currentUser!!.getIdToken(false).addOnSuccessListener { t ->
+                scope.launch {
+                    try {
+                        val url = withContext(Dispatchers.IO) {
+                            upload(c.contentResolver.openInputStream(uri)!!.use { it.readBytes() },
+                                c.contentResolver.getType(uri) ?: "image/jpeg", t.token!!)
+                        }
+                        save(url, value)
+                    } catch (e: Exception) { fail(e) }
+                }
+            }.addOnFailureListener(::fail)
+        }
+        items.forEach { p ->
+            key(p.id) {
+                var percent by remember { mutableStateOf("") }
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(10.dp)) {
+                        val on = p.getBoolean("discountActive") == true
+                        Text("${p.text("name")} — ${p.text("price")} ج.م" + if (on) " (خصم ${p.text("discountValue")}%)" else "")
+                        Field(percent, "نسبة العرض %") { percent = it }
+                        Row {
+                            TextButton({
+                                val v = percent.toDoubleOrNull()
+                                if (v != null && v > 0 && v <= 100) p.reference.update("discountActive", true,
+                                    "discountType", "percentage", "discountValue", v, "discountStartAt", null, "discountEndAt", null)
+                                    .addOnFailureListener(::fail)
+                            }) { Text("تفعيل العرض") }
+                            TextButton({ p.reference.update("discountActive", false).addOnFailureListener(::fail) }) { Text("إيقاف") }
+                        }
+                        ConfirmButton("🗑️ إزالة", "تمسح ${p.text("name")}؟") { p.reference.delete().addOnFailureListener(::fail) }
+                    }
+                }
+            }
+        }
+    }
+}
