@@ -39,6 +39,7 @@ fun StoreOrders(uid: String) {
             .addSnapshotListener { s, _ -> if (s != null) orders = s.documents.sortedByDescending { it.text("code") } }
         onDispose { l.remove() }
     }
+    StoreLocation(uid)
     if (orders.isEmpty()) Text("مفيش أوردرات لسه", Modifier.padding(16.dp))
     orders.forEach { o ->
         Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
@@ -46,14 +47,12 @@ fun StoreOrders(uid: String) {
                 Text("${o.text("code")} — ${share(o, uid)} ج.م — ${ar(o.text("status"))}")
                 (o.get("items") as? List<*>).orEmpty().filterIsInstance<Map<*, *>>()
                     .filter { it["merchantId"] == uid }.forEach { Text("• ${it["name"]} × ${it["qty"]}") }
-                val next = when (o.text("status")) {
-                    "pending", "confirmed" -> "preparing" to "📥 استلام الأوردر"
-                    "preparing" -> "ready" to "✅ الأوردر جاهز للمندوب"
-                    else -> null
-                }
-                next?.let { (status, label) ->
-                    Big(label) { o.reference.update("status", status).addOnFailureListener { c.toast("تعذر: ${it.message}") } }
-                }
+                val status = o.text("status")
+                val iAmReady = uid in (o.get("readyBy") as? List<*>).orEmpty()
+                if (status == "pending" || status == "confirmed")
+                    Big("📥 قبول الأوردر") { merchantStep(o, uid, false) { c.toast(it) } }
+                else if (status == "preparing" && !iAmReady)
+                    Big("✅ الأوردر جاهز للمندوب") { merchantStep(o, uid, true) { c.toast(it) } }
             }
         }
     }
