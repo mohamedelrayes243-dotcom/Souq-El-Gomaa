@@ -55,7 +55,7 @@ const val SITE = "https://mohamedelrayes243-dotcom.github.io/Sharkia-Shopping/"
 const val LOGO = "file:///android_asset/logo.png"
 val Deep = Color(0xFF063D2E)
 val Gold = Color(0xFFD4A62A)
-const val WEB_CLIENT_ID = ""
+const val WEB_CLIENT_ID = "541725943499-5srdv2hqg8kp6eo040ra1raa3tuvqc5j.apps.googleusercontent.com"
 var dark by mutableStateOf(false)
 fun Context.view(url: String) = runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     .onFailure { toast("مفيش تطبيق يفتح الرابط") }
