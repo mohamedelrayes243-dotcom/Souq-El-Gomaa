@@ -138,8 +138,9 @@ fun SouqSettingsPage(go: (String) -> Unit) {
         Text("⚙️ الإعدادات", fontSize = 22.sp)
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("الوضع الليلي", Modifier.weight(1f))
-            Switch(dark, { dark = it })
+            Switch(dark, { dark = it; Prefs.save() })
         }
+        ProfileSettings()
         Big("👤 حسابي وتسجيل الخروج") { go("me") }
         Big("📦 طلباتي") { go("orders") }
         Big("🔔 الإشعارات") { go("notifications") }
