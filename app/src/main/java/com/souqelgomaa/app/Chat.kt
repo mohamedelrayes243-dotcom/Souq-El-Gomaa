@@ -151,26 +151,34 @@ fun SouqSettingsPage(go: (String) -> Unit) {
     }
 }
 
-// زر عائم للمحادثة مع المدير
+// زر عائم يتحرك ويفتح نافذة صغيرة فوق الصفحة
 @Composable
-fun ChatBubble() {
+fun Floating(icon: String, title: String, side: Alignment, badge: Int = 0, content: @Composable () -> Unit) {
     var open by remember { mutableStateOf(false) }
+    var big by remember { mutableStateOf(false) }
     var x by remember { mutableStateOf(0f) }
     var y by remember { mutableStateOf(0f) }
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp, bottom = 140.dp)
+        Box(Modifier.align(side).padding(8.dp)
             .absoluteOffset { IntOffset(x.toInt(), y.toInt()) }
-            .size(54.dp).clip(CircleShape).background(Color(0xFF006B4F))
             .pointerInput(Unit) { detectDragGestures { change, drag -> change.consume(); x += drag.x; y += drag.y } }
-            .clickable { open = !open }, Alignment.Center) { Text("💬", fontSize = 26.sp) }
-        if (open) Card(Modifier.align(Alignment.BottomCenter).imePadding().padding(start = 16.dp, end = 16.dp, bottom = 90.dp),
+            .clickable { open = !open }) {
+            BadgedBox(badge = { if (badge > 0) Badge { Text("$badge") } }) {
+                Box(Modifier.size(52.dp).clip(CircleShape).background(Color(0xFF006B4F)), Alignment.Center) {
+                    Text(icon, fontSize = 24.sp)
+                }
+            }
+        }
+        if (open) Card(Modifier.align(Alignment.BottomCenter).imePadding()
+            .padding(start = 12.dp, end = 12.dp, bottom = 90.dp).fillMaxWidth().fillMaxHeight(if (big) 0.85f else 0.5f),
             shape = RoundedCornerShape(20.dp), elevation = CardDefaults.cardElevation(defaultElevation = 12.dp)) {
-            Row(Modifier.fillMaxWidth().background(Color(0xFF006B4F)).padding(horizontal = 12.dp),
+            Row(Modifier.fillMaxWidth().background(Color(0xFF006B4F)).padding(start = 12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Text("المحادثة مع المدير", Modifier.weight(1f), color = Color.White)
+                Text(title, Modifier.weight(1f), color = Color.White)
+                TextButton({ big = !big }) { Text(if (big) "🗕" else "🗖", color = Color.White) }
                 TextButton({ open = false }) { Text("✕", color = Color.White) }
             }
-            SouqChat()
+            content()
         }
     }
 }
