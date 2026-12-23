@@ -26,6 +26,8 @@ private fun OrderCard(o: DocumentSnapshot, actions: @Composable RowScope.() -> U
             Text("${o.text("code")} — ${o.text("total")} ج.م")
             Text("العميل: ${o.text("name")} | ${o.text("phone")}")
             Text("${o.text("city")} - ${o.text("address")}")
+            val c = LocalContext.current
+            if (o.text("landmark").startsWith("http")) TextButton({ c.view(o.text("landmark")) }) { Text("📍 موقع العميل على الخريطة") }
             Row(content = actions)
         }
     }
