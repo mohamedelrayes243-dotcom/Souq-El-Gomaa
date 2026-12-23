@@ -1,5 +1,9 @@
 package com.souqelgomaa.app
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -30,6 +34,10 @@ object Config {
     var slides by mutableStateOf(listOf<String>())
     var order by mutableStateOf(SECTIONS)
     var hidden by mutableStateOf(listOf<String>())
+    var texts by mutableStateOf(mapOf<String, String>())
+    var links by mutableStateOf(listOf<Map<String, String>>())
+    fun t(key: String, default: String) = texts[key]?.takeIf { it.isNotBlank() } ?: default
+    fun shows(key: String) = key !in hidden
 
     fun start() {
         db.collection("settings").document("store").addSnapshotListener { d, _ ->
@@ -43,6 +51,9 @@ object Config {
             landline = read("landline", landline)
             about = read("about", about)
             slides = list("slides")
+            texts = (d.get("texts") as? Map<*, *>)?.entries?.associate { "${it.key}" to "${it.value}" }.orEmpty()
+            links = (d.get("links") as? List<*>)?.filterIsInstance<Map<*, *>>()
+                ?.map { l -> l.entries.associate { "${it.key}" to "${it.value}" } }.orEmpty()
             hidden = list("hidden")
             val saved = list("order").filter { it in SECTIONS }
             order = saved + SECTIONS.filter { it !in saved }
@@ -62,7 +73,7 @@ fun SouqSections(open: (String) -> Unit, go: (String) -> Unit) {
                 "food" -> Food { go("food") }
             }
         }
-        Text("المنتجات", Modifier.padding(12.dp), fontSize = 22.sp)
+        Text(Config.t("products", "المنتجات"), Modifier.padding(12.dp), fontSize = 22.sp)
     }
 }
 
@@ -80,13 +91,20 @@ private fun HomeAds(open: () -> Unit) {
     Column {
         ads.forEach { a ->
             val left = ((a.getTimestamp("endAt")?.toDate()?.time ?: 0L) - now) / 1000
+            val start = a.getTimestamp("createdAt")?.toDate()?.time
+            val end = a.getTimestamp("endAt")?.toDate()?.time ?: 0L
+            val total = if (start != null && end > start) (end - start) / 1000 else left
+            val progress by animateFloatAsState((left.toFloat() / total.coerceAtLeast(1)).coerceIn(0f, 1f),
+                tween(1000, easing = LinearEasing), label = "ad")
             if (left > 0) Card(Modifier.fillMaxWidth().padding(6.dp).clickable { open() }, shape = RoundedCornerShape(20.dp)) {
-                AsyncImage(a.text("image"), a.text("title"), Modifier.fillMaxWidth().height(170.dp), contentScale = ContentScale.Crop)
-                Text("📢 ${a.text("title")}", Modifier.padding(horizontal = 12.dp, vertical = 6.dp), fontSize = 18.sp)
-                val days = left / 86400
-                Text("⏳ ينتهي خلال " + (if (days > 0) "$days يوم و " else "") +
-                    "%02d:%02d:%02d".format(left % 86400 / 3600, left % 3600 / 60, left % 60),
-                    Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp), color = Color(0xFFD32F2F))
+                Box(Modifier.fillMaxWidth().height(180.dp), Alignment.BottomCenter) {
+                    AsyncImage(a.text("image"), a.text("title"), Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    Text(a.text("title"), Modifier.padding(10.dp).clip(RoundedCornerShape(16.dp))
+                        .background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 18.dp, vertical = 6.dp),
+                        color = Color.White, fontSize = 17.sp)
+                }
+                LinearProgressIndicator(progress = { progress }, color = Color(0xFFD32F2F),
+                    modifier = Modifier.fillMaxWidth().height(6.dp))
             }
         }
     }
@@ -97,7 +115,7 @@ private fun HomeAds(open: () -> Unit) {
 private fun HomeOffers(open: (String) -> Unit) {
     val offers = Store.products.filter { it.sale < it.price }
     if (offers.isEmpty()) return
-    Text("🔥 العروض", Modifier.padding(start = 12.dp, top = 8.dp), fontSize = 20.sp)
+    Text(Config.t("offers", "🔥 العروض"), Modifier.padding(start = 12.dp, top = 8.dp), fontSize = 20.sp)
     LazyRow(contentPadding = PaddingValues(6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(offers, key = { it.id }) { p ->
             Card(Modifier.width(140.dp).clickable { open(p.id) }) {
@@ -111,3 +129,7 @@ private fun HomeOffers(open: (String) -> Unit) {
         }
     }
 }
+
+@Composable
+fun Stars(n: Int) = Text(if (n <= 0) "☆☆☆☆☆" else "★".repeat(n.coerceAtMost(5)) + "☆".repeat(5 - n.coerceAtMost(5)),
+    color = Gold, fontSize = 14.sp)
