@@ -1,5 +1,9 @@
 package com.souqelgomaa.app
 
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -144,5 +148,29 @@ fun SouqSettingsPage(go: (String) -> Unit) {
         Big("📞 خدمة العملاء: ${Config.phone}") { c.view("tel:${Config.phone}") }
         Big("🟢 واتساب") { c.view("https://wa.me/2${Config.whatsapp}") }
         Big("ℹ️ عن المتجر") { about = true }
+    }
+}
+
+// زر عائم للمحادثة مع المدير
+@Composable
+fun ChatBubble() {
+    var open by remember { mutableStateOf(false) }
+    var x by remember { mutableStateOf(0f) }
+    var y by remember { mutableStateOf(0f) }
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp, bottom = 140.dp)
+            .absoluteOffset { IntOffset(x.toInt(), y.toInt()) }
+            .size(54.dp).clip(CircleShape).background(Color(0xFF006B4F))
+            .pointerInput(Unit) { detectDragGestures { change, drag -> change.consume(); x += drag.x; y += drag.y } }
+            .clickable { open = !open }, Alignment.Center) { Text("💬", fontSize = 26.sp) }
+        if (open) Card(Modifier.align(Alignment.BottomCenter).imePadding().padding(start = 16.dp, end = 16.dp, bottom = 90.dp),
+            shape = RoundedCornerShape(20.dp), elevation = CardDefaults.cardElevation(defaultElevation = 12.dp)) {
+            Row(Modifier.fillMaxWidth().background(Color(0xFF006B4F)).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("المحادثة مع المدير", Modifier.weight(1f), color = Color.White)
+                TextButton({ open = false }) { Text("✕", color = Color.White) }
+            }
+            SouqChat()
+        }
     }
 }
