@@ -24,7 +24,7 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import java.util.Date
 
-private const val ADMIN = "yhYwjrlNYQWkO4nFvbBmhHS0E1u1"
+const val ADMIN = "yhYwjrlNYQWkO4nFvbBmhHS0E1u1"
 // جلسة منفصلة للمدير عشان حساب العميل يفضل داخل
 private fun staff() = FirebaseApp.getApps(FirebaseApp.getInstance().applicationContext).find { it.name == "staff" }
     ?: FirebaseApp.initializeApp(FirebaseApp.getInstance().applicationContext, FirebaseApp.getInstance().options, "staff")
@@ -52,11 +52,11 @@ fun AdminScreen() {
         }
         return
     }
-    val tabs = listOf("الإحصائيات", "الطلبات", "المخزون", "العملاء", "الإشعارات", "➕ منتج", "الأقسام", "الكوبونات", "الخصومات", "الموافقات", "التقارير")
+    val tabs = listOf("الإحصائيات", "الطلبات", "المخزون", "العملاء", "الإشعارات", "➕ منتج", "الأقسام", "الكوبونات", "الخصومات", "الموافقات", "التقارير", "الانضمام", "طلبات التوصيل")
     var tab by remember { mutableStateOf(0) }
     var data by remember { mutableStateOf(mapOf<String, List<DocumentSnapshot>>()) }
     DisposableEffect(Unit) {
-        val listeners = listOf("orders", "products", "customers", "categories", "coupons", "requests").map { name ->
+        val listeners = listOf("orders", "products", "customers", "categories", "coupons", "requests", "staff", "deliveryRequests").map { name ->
             db.collection(name).addSnapshotListener { s, _ -> if (s != null) data = data + (name to s.documents) }
         }
         onDispose { listeners.forEach { it.remove() } }
@@ -71,9 +71,18 @@ fun AdminScreen() {
         "userId" to uid, "title" to t, "body" to b, "read" to false, "from" to "admin",
         "date" to java.text.DateFormat.getDateTimeInstance().format(Date()), "createdAt" to FieldValue.serverTimestamp()))
 
+    fun pending(name: String) = data[name].orEmpty().filter { it.text("status") == "pending" }
+    val waiting = mapOf(1 to pending("orders").size, 9 to pending("requests").size,
+        11 to pending("staff").size, 12 to pending("deliveryRequests").size)
+
     Column {
+        if (waiting.values.sum() > 0) Text("🔔 عندك ${waiting.values.sum()} حاجة مستنية موافقتك",
+            Modifier.padding(10.dp), color = MaterialTheme.colorScheme.primary)
         Row(Modifier.horizontalScroll(rememberScrollState())) {
-            tabs.forEachIndexed { i, t -> FilterChip(tab == i, { tab = i }, { Text(t) }, Modifier.padding(4.dp)) }
+            tabs.forEachIndexed { i, t ->
+                val n = waiting[i] ?: 0
+                FilterChip(tab == i, { tab = i }, { Text(if (n > 0) "$t ($n)" else t) }, Modifier.padding(4.dp))
+            }
         }
         LazyColumn(contentPadding = PaddingValues(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when (tab) {
@@ -125,6 +134,61 @@ fun AdminScreen() {
                     if (pending.isEmpty()) item { Text("لا توجد طلبات") }
                     items(pending, key = { it.id }) { Request(it, auth, db) }
                 }
+                11 -> {
+                    val list = data["staff"].orEmpty().sortedBy { it.text("status") != "pending" }
+                    if (list.isEmpty()) item { Text("لا توجد طلبات انضمام") }
+                    items(list, key = { it.id }) { s ->
+                        val kind = if (s.text("role") == "merchant") "تاجر" else "مندوب"
+                        val state = mapOf("pending" to "مستني", "approved" to "مقبول", "rejected" to "مرفوض")[s.text("status")]
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp)) {
+                                Text("$kind: ${s.text("name")} — $state")
+                                Text("${s.text("phone")} | ${s.text("email")}")
+                                Row {
+                                    listOf("approved" to "موافقة", "rejected" to "رفض / إيقاف").forEach { (st, label) ->
+                                        TextButton({
+                                            s.reference.update("status", st).addOnSuccessListener {
+                                                notice(s.id, "طلب الانضمام", if (st == "approved") "تمت الموافقة على حسابك" else "تم رفض أو إيقاف حسابك")
+                                            }.addOnFailureListener(::fail)
+                                        }) { Text(label) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                12 -> {
+                    val list = pending("deliveryRequests")
+                    if (list.isEmpty()) item { Text("لا توجد طلبات توصيل") }
+                    items(list, key = { it.id }) { r ->
+                        fun decide(ok: Boolean) {
+                            val order = db.collection("orders").document(r.text("orderId"))
+                            db.runTransaction { tx ->
+                                val o = tx.get(order)
+                                val free = o.getString("deliveryId").isNullOrEmpty() &&
+                                    o.getString("status") in listOf("confirmed", "preparing")
+                                val give = ok && free
+                                if (give) tx.update(order, mapOf("deliveryId" to r.text("agentId"), "deliveryName" to r.text("agentName")))
+                                tx.update(r.reference, "status", if (give) "approved" else "rejected")
+                                give
+                            }.addOnSuccessListener { give ->
+                                notice(r.text("agentId"), "طلب التوصيل ${r.text("orderCode")}",
+                                    if (give) "المدير وافق، الطلب بقى معاك" else "الطلب مش متاح ليك")
+                                if (ok && !give) c.toast("الطلب اتاخد أو حالته اتغيرت")
+                            }.addOnFailureListener(::fail)
+                        }
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp)) {
+                                Text("طلب ${r.text("orderCode")}")
+                                Text("المندوب: ${r.text("agentName")} — ${r.text("phone")}")
+                                Row {
+                                    TextButton({ decide(true) }) { Text("موافقة") }
+                                    TextButton({ decide(false) }) { Text("رفض") }
+                                }
+                            }
+                        }
+                    }
+                }
                 10 -> item {
                     val sold = mutableMapOf<String, Int>()
                     orders.filter { it.text("status") !in listOf("cancelled", "returned") }.forEach { o ->
@@ -151,6 +215,7 @@ fun AdminScreen() {
                             Text("${o.text("code")} — ${o.text("total")} ج.م")
                             Text("${o.text("name")} | ${o.text("phone")}")
                             Text("${o.text("city")} - ${o.text("address")}")
+                            if (o.text("deliveryName").isNotEmpty()) Text("🛵 المندوب: ${o.text("deliveryName")}")
                             Row(Modifier.horizontalScroll(rememberScrollState())) {
                                 listOf("pending" to "جديد", "confirmed" to "تأكيد", "preparing" to "تجهيز",
                                     "shipped" to "للتوصيل", "delivered" to "تسليم", "cancelled" to "إلغاء").forEach { (st, label) ->
@@ -291,7 +356,7 @@ private fun Request(r: DocumentSnapshot, auth: FirebaseAuth, db: FirebaseFiresto
                 val products = db.collection("products")
                 if (ok && type == "add") tx.set(products.document(), mapOf("name" to d["name"], "price" to d["price"],
                     "stock" to d["stock"], "categoryId" to d["categoryId"], "categoryName" to d["categoryName"],
-                    "description" to d["description"], "image" to url, "imageUrl" to url, "active" to true,
+                    "description" to d["description"], "merchantId" to r.text("merchantId"), "image" to url, "imageUrl" to url, "active" to true,
                     "discountActive" to false, "createdAt" to FieldValue.serverTimestamp()))
                 if (ok && type == "delete") tx.delete(products.document(r.text("productId")))
                 if (ok && type == "discount") tx.update(products.document(r.text("productId")), mapOf("discountActive" to true,
@@ -300,6 +365,12 @@ private fun Request(r: DocumentSnapshot, auth: FirebaseAuth, db: FirebaseFiresto
                     "decidedAt" to FieldValue.serverTimestamp(), "data.imageData" to ""))
             }
             true
+        }.addOnSuccessListener {
+            if (r.text("merchantId").isNotEmpty()) db.collection("notifications").add(mapOf(
+                "userId" to r.text("merchantId"), "title" to if (ok) "تمت الموافقة" else "تم الرفض",
+                "body" to r.text("productName"), "read" to false, "from" to "admin",
+                "date" to java.text.DateFormat.getDateTimeInstance().format(Date()),
+                "createdAt" to FieldValue.serverTimestamp()))
         }.addOnFailureListener { failed(it) }
     }
     fun approve() {
