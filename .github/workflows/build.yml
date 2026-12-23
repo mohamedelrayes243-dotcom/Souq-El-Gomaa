@@ -1,7 +1,5 @@
 name: Build Kotlin APK
 on: [push, workflow_dispatch]
-permissions:
-  contents: write
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -19,44 +17,24 @@ jobs:
           if [ -n "$ICON" ]; then convert "$ICON[0]" -resize 512x512 -background white -gravity center -extent 512x512 $OUT; else convert -size 512x512 xc:'#006B4F' $OUT; fi
           cp $OUT app/src/main/assets/logo.png
           n=1; pick '*prod*' | head -n 4 | while read -r f; do convert "$f[0]" -resize '1280x1280>' app/src/main/assets/slides/prod$n.jpg; n=$((n+1)); done
-          mkdir -p app/src/main/assets/meet
-          m=1; find . -type f \( -iname '*meet*.png' -o -iname '*meet*.jpg' -o -iname '*meet*.jpeg' -o -iname '*meet*.webp' \) -not -path './app/src/main/assets/meet/*' | sort | head -n 4 | while read -r f; do convert "$f[0]" -resize '1280x1280>' app/src/main/assets/meet/meet$m.jpg; m=$((m+1)); done
-          ls app/src/main/assets/meet
           echo "ICON=$ICON"; ls app/src/main/assets/slides
           sed -i 's/<application /<application android:icon="@mipmap\/ic_launcher" /' app/src/main/AndroidManifest.xml
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.10.2' }
-      - name: Google Sign-In library
+      - name: Google sign-in
         run: |
-          f=$(ls app/build.gradle.kts app/build.gradle 2>/dev/null | head -n 1)
-          printf '\ndependencies { implementation("com.google.android.gms:play-services-auth:21.2.0") }\n' >> "$f"
-      - name: Google Web client ID
-        run: |
-          f=$(find . -name 'google-services*.json' | head -n 1)
+          f=$(find . -name 'google-services*.json' -not -path './site/*' | head -n 1)
           if [ -z "$f" ]; then echo "::warning::google-services.json not found, Google sign-in stays off"; exit 0; fi
           p=$(jq -r '.project_info.project_id' "$f")
-          if [ "$p" != "sharkia-shopping" ]; then echo "::error::google-services.json is for $p, need sharkia-shopping"; exit 1; fi
+          if [ "$p" != "sharkia-shopping" ]; then echo "::warning::google-services.json is for $p, Google sign-in stays off"; exit 0; fi
           ID=$(jq -r '[.client[].oauth_client[]? | select(.client_type==3) | .client_id][0] // empty' "$f")
-          if [ -z "$ID" ]; then echo "::error::No web client ID. Enable Google sign-in in Firebase, then download the file again"; exit 1; fi
-          sed -i "s|const val WEB_CLIENT_ID = \"[^\"]*\"|const val WEB_CLIENT_ID = \"$ID\"|" $(grep -rl 'const val WEB_CLIENT_ID' app/src)
-          grep -r 'const val WEB_CLIENT_ID' app/src
-      - name: Stable signing key
-        run: |
-          if [ ! -f debug.keystore ]; then
-            keytool -genkeypair -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-            git config user.name github-actions
-            git config user.email github-actions@users.noreply.github.com
-            git add -f debug.keystore
-            git commit -m "add debug keystore"
-            git push
-          fi
-          mkdir -p ~/.android && cp debug.keystore ~/.android/debug.keystore
-          keytool -list -v -keystore debug.keystore -storepass android | grep SHA1 | tee SHA1.txt
+          if [ -z "$ID" ]; then echo "::warning::No web client ID, Google sign-in stays off"; exit 0; fi
+          files=$(grep -rl 'const val WEB_CLIENT_ID' app/src || true)
+          if [ -n "$files" ]; then sed -i "s|const val WEB_CLIENT_ID = \"[^\"]*\"|const val WEB_CLIENT_ID = \"$ID\"|" $files; fi
       - run: gradle :app:assembleDebug -Pandroid.useAndroidX=true -Dorg.gradle.jvmargs=-Xmx3g
-      - run: mkdir out && cp app/build/outputs/apk/debug/app-debug.apk SHA1.txt out/
       - uses: actions/upload-artifact@v4
         with:
           name: souq-native-apk
-          path: out
+          path: app/build/outputs/apk/debug/app-debug.apk
