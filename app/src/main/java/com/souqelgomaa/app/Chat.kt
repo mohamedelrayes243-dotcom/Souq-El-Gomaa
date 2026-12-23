@@ -142,13 +142,26 @@ fun SouqSettingsPage(go: (String) -> Unit) {
         }
         ProfileSettings()
         Big("👤 حسابي وتسجيل الخروج") { go("me") }
-        Big("📦 طلباتي") { go("orders") }
+        if (userRole == "customer") Big("📦 طلباتي") { go("orders") }
         Big("🔔 الإشعارات") { go("notifications") }
         Big("✉️ الرسائل") { go("messages") }
         Big("💬 تواصل مع المدير") { sheet = "chat" }
         Big("📞 خدمة العملاء: ${Config.phone}") { c.view("tel:${Config.phone}") }
         Big("🟢 واتساب") { c.view("https://wa.me/2${Config.whatsapp}") }
         Big("ℹ️ عن المتجر") { about = true }
+        if (userRole == "customer") {
+            var staffEntry by remember { mutableStateOf(false) }
+            TextButton({ staffEntry = !staffEntry }) { Text("دخول الإدارة والتجار والمناديب") }
+            if (staffEntry) {
+                Big("👑 المدير") { go("admin_panel") }
+                Big("🛍️ التاجر") { go("merchant") }
+                Big("🛵 المندوب") { go("courier") }
+            }
+        }
+        if (userRole == "admin") Big("🚪 خروج المدير") {
+            com.google.firebase.auth.FirebaseAuth.getInstance(staffApp()).signOut()
+            auth.signOut()
+        }
     }
 }
 
