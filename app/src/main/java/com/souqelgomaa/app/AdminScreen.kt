@@ -52,7 +52,7 @@ fun AdminScreen() {
         }
         return
     }
-    val tabs = listOf("الإحصائيات", "الطلبات", "المنتجات", "العملاء", "الإشعارات", "➕ منتج", "الأقسام", "الكوبونات", "الخصومات", "الموافقات", "التقارير", "الانضمام", "طلبات التوصيل")
+    val tabs = listOf("الإحصائيات", "الطلبات", "المنتجات", "العملاء", "الإشعارات", "➕ منتج", "الأقسام", "الكوبونات", "الخصومات", "الموافقات", "التقارير", "الانضمام", "طلبات التوصيل", "📢 الإعلانات")
     var tab by remember { mutableStateOf(0) }
     var data by remember { mutableStateOf(mapOf<String, List<DocumentSnapshot>>()) }
     DisposableEffect(Unit) {
@@ -182,6 +182,7 @@ fun AdminScreen() {
                         }
                     }
                 }
+                13 -> item { SouqAdsAdmin(auth, db) }
                 10 -> item {
                     val sold = mutableMapOf<String, Int>()
                     orders.filter { it.text("status") !in listOf("cancelled", "returned") }.forEach { o ->
@@ -492,6 +493,61 @@ private fun SouqCategories(auth: FirebaseAuth, db: FirebaseFirestore) {
                     if (d.text("image").isNotEmpty()) coil.compose.AsyncImage(d.text("image"), null, Modifier.fillMaxWidth().height(100.dp))
                     Toggle(d, d.text("name")) { c.toast("تعذر الحفظ: ${it.message}") }
                     TextButton({ target = d; pickOld.launch("image/*") }, enabled = !busy) { Text("📷 تغيير الصورة") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SouqAdsAdmin(auth: FirebaseAuth, db: FirebaseFirestore) {
+    val c = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var list by remember { mutableStateOf(listOf<DocumentSnapshot>()) }
+    DisposableEffect(Unit) {
+        val l = db.collection("ads").addSnapshotListener { s, _ -> if (s != null) list = s.documents }
+        onDispose { l.remove() }
+    }
+    var title by remember { mutableStateOf("") }
+    var hours by remember { mutableStateOf("") }
+    var image by remember { mutableStateOf<android.net.Uri?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { image = it }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Field(title, "عنوان العرض") { title = it }
+        Field(hours, "مدة العرض بالساعات (مثلاً 24)") { hours = it }
+        Big(if (image == null) "📷 صورة الإعلان" else "✅ تم اختيار الصورة") { pick.launch("image/*") }
+        image?.let { coil.compose.AsyncImage(it, null, Modifier.fillMaxWidth().height(160.dp)) }
+        Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
+            val h = hours.toLongOrNull()
+            val uri = image
+            if (title.isBlank() || h == null || h <= 0 || h > 8760 || uri == null) c.toast("كمّل العنوان والمدة والصورة")
+            else {
+                busy = true
+                auth.currentUser!!.getIdToken(false).addOnSuccessListener { t ->
+                    scope.launch {
+                        try {
+                            val url = withContext(Dispatchers.IO) {
+                                upload(c.contentResolver.openInputStream(uri)!!.use { it.readBytes() },
+                                    c.contentResolver.getType(uri) ?: "image/jpeg", t.token!!)
+                            }
+                            db.collection("ads").add(mapOf("title" to title.trim(), "image" to url, "active" to true,
+                                "endAt" to com.google.firebase.Timestamp(Date(System.currentTimeMillis() + h * 3600000)),
+                                "createdAt" to FieldValue.serverTimestamp()))
+                                .addOnSuccessListener { title = ""; hours = ""; image = null; busy = false; c.toast("الإعلان نزل") }
+                                .addOnFailureListener { busy = false; c.toast("تعذر الحفظ: ${it.message}") }
+                        } catch (e: Exception) { busy = false; c.toast(e.message ?: "تعذر الرفع") }
+                    }
+                }.addOnFailureListener { busy = false; c.toast("سجل دخول المدير تاني") }
+            }
+        }) { Text(if (busy) "جاري النشر..." else "📢 نشر الإعلان") }
+        list.forEach { d ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(10.dp)) {
+                    val end = d.getTimestamp("endAt")?.toDate()
+                    Text(d.text("title"))
+                    Text(if (end != null && end.after(Date())) "ينتهي: ${java.text.DateFormat.getDateTimeInstance().format(end)}" else "انتهى")
+                    TextButton({ d.reference.delete().addOnFailureListener { c.toast("تعذر الحذف") } }) { Text("حذف") }
                 }
             }
         }
