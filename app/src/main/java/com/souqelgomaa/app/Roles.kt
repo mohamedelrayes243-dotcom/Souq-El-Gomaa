@@ -131,7 +131,9 @@ fun MerchantScreen(login: () -> Unit) = Gate("merchant", "تاجر", login) { ui
     val c = LocalContext.current
     val products = liveDocs("mp$uid") { db.collection("products").whereEqualTo("merchantId", uid) }
     val requests = liveDocs("mr$uid") { db.collection("requests").whereEqualTo("merchantId", uid) }
-    var f by remember { mutableStateOf(List(4) { "" }) }
+    var f by remember { mutableStateOf(List(5) { "" }) }
+    var selected by remember { mutableStateOf("") }
+    var percent by remember { mutableStateOf("") }
     var category by remember { mutableStateOf<Category?>(null) }
     var image by remember { mutableStateOf<Uri?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -147,14 +149,14 @@ fun MerchantScreen(login: () -> Unit) = Gate("merchant", "تاجر", login) { ui
     LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             Row(Modifier.horizontalScroll(rememberScrollState())) {
-                listOf("➕ إضافة", "📦 إزالة وخصم", "📋 طلباتي").forEachIndexed { i, t ->
+                listOf("➕ إضافة", "🏷️ الخصومات والإزالة", "📋 طلباتي").forEachIndexed { i, t ->
                     FilterChip(tab == i, { tab = i }, { Text(t) }, Modifier.padding(3.dp))
                 }
             }
         }
         if (tab == 0) item {
             Text("➕ إضافة منتج", style = MaterialTheme.typography.titleLarge)
-            listOf("اسم المنتج", "السعر", "الكمية", "الوصف").forEachIndexed { i, l ->
+            listOf("اسم المنتج", "السعر", "الكمية", "الوصف", "المواصفات (كل ميزة في سطر)").forEachIndexed { i, l ->
                 Field(f[i], l) { v -> f = f.toMutableList().also { it[i] = v } }
             }
             Row(Modifier.horizontalScroll(rememberScrollState())) {
@@ -170,27 +172,29 @@ fun MerchantScreen(login: () -> Unit) = Gate("merchant", "تاجر", login) { ui
                 else runCatching { imageData(c, uri) }.onFailure { c.toast("تعذر قراءة الصورة") }.onSuccess { img ->
                     busy = true
                     send("add", "", f[0].trim(), mapOf("name" to f[0].trim(), "price" to price, "stock" to stock,
-                        "description" to f[3], "categoryId" to cat.id, "categoryName" to cat.name, "imageData" to img)) {
-                        f = List(4) { "" }; image = null; busy = false
+                        "description" to f[3], "specs" to f[4], "categoryId" to cat.id, "categoryName" to cat.name, "imageData" to img)) {
+                        f = List(5) { "" }; image = null; busy = false
                     }
                 }
             }) { Text("إرسال للموافقة") }
         }
         if (tab == 1) {
             if (products.isEmpty()) item { Text("مفيش منتجات باسمك لسه. أضف منتج، أو اطلب من المدير يربط منتجاتك بحسابك.") }
-            items(products, key = { it.id }) { p ->
-                var percent by remember { mutableStateOf("") }
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("${p.text("name")} — ${p.text("price")} ج.م")
-                        Field(percent, "نسبة الخصم %") { percent = it }
-                        Big("🏷️ إضافة خصم وطلب الموافقة") {
-                            val v = percent.toDoubleOrNull()
-                            if (v != null && v > 0 && v < 100) send("discount", p.id, p.text("name"), mapOf("discountValue" to v)) { percent = "" }
-                            else c.toast("اكتب نسبة صحيحة")
-                        }
-                        OutlinedButton({ send("delete", p.id, p.text("name"), emptyMap()) }, Modifier.fillMaxWidth()) {
-                            Text("🗑️ إزالة المنتج وطلب الموافقة")
+            else item {
+                SouqPicker(products, selected) { selected = it }
+                products.find { it.id == selected }?.let { p ->
+                    Card(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("${p.text("name")} — ${p.text("price")} ج.م")
+                            Field(percent, "نسبة الخصم %") { percent = it }
+                            Big("🏷️ إضافة خصم وطلب الموافقة") {
+                                val v = percent.toDoubleOrNull()
+                                if (v != null && v > 0 && v < 100) send("discount", p.id, p.text("name"), mapOf("discountValue" to v)) { percent = "" }
+                                else c.toast("اكتب نسبة صحيحة")
+                            }
+                            OutlinedButton({ send("delete", p.id, p.text("name"), emptyMap()) }, Modifier.fillMaxWidth()) {
+                                Text("🗑️ إزالة المنتج وطلب الموافقة")
+                            }
                         }
                     }
                 }
@@ -274,5 +278,23 @@ fun CourierScreen(login: () -> Unit) = Gate("delivery", "مندوب", login) { u
                 }
             }
         }
+    }
+}
+
+// اختيار القسم ثم المنتج
+@Composable
+fun SouqPicker(products: List<DocumentSnapshot>, selected: String, pick: (String) -> Unit) {
+    var cat by remember { mutableStateOf("") }
+    Text("1) اختار القسم")
+    Row(Modifier.horizontalScroll(rememberScrollState())) {
+        FilterChip(cat == "", { cat = ""; pick("") }, { Text("الكل") }, Modifier.padding(2.dp))
+        Store.categories.forEach { k -> FilterChip(cat == k.id, { cat = k.id; pick("") }, { Text(k.name) }, Modifier.padding(2.dp)) }
+    }
+    Text("2) اختار المنتج")
+    val ids = Store.categories.filter { it.parent == cat }.map { it.id } + cat
+    val list = products.filter { cat == "" || it.text("categoryId") in ids }
+    if (list.isEmpty()) Text("مفيش منتجات هنا")
+    Row(Modifier.horizontalScroll(rememberScrollState())) {
+        list.forEach { p -> FilterChip(selected == p.id, { pick(p.id) }, { Text(p.text("name")) }, Modifier.padding(2.dp)) }
     }
 }
