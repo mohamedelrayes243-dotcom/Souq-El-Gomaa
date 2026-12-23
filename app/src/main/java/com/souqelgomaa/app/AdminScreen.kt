@@ -215,6 +215,7 @@ fun AdminScreen() {
                             Text("${o.text("code")} — ${o.text("total")} ج.م")
                             Text("${o.text("name")} | ${o.text("phone")}")
                             Text("${o.text("city")} - ${o.text("address")}")
+                            Text("الدفع: ${o.text("pay")}" + if (o.text("payRef").isNotEmpty()) " — عملية: ${o.text("payRef")} (راجع وصول الفلوس)" else "")
                             if (o.text("deliveryName").isNotEmpty()) Text("🛵 المندوب: ${o.text("deliveryName")}")
                             Row(Modifier.horizontalScroll(rememberScrollState())) {
                                 listOf("pending" to "جديد", "confirmed" to "تأكيد", "preparing" to "تجهيز",
@@ -234,6 +235,14 @@ fun AdminScreen() {
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp)) {
                             Text(p.text("name"))
+                            Text("التاجر المسؤول:")
+                            Row(Modifier.horizontalScroll(rememberScrollState())) {
+                                data["staff"].orEmpty().filter { it.text("role") == "merchant" && it.text("status") == "approved" }.forEach { s ->
+                                    FilterChip(p.text("merchantId") == s.id, {
+                                        p.reference.update("merchantId", s.id).addOnFailureListener(::fail)
+                                    }, { Text(s.text("name")) }, Modifier.padding(2.dp))
+                                }
+                            }
                             Field(stock, "الكمية") { stock = it }
                             Row {
                                 TextButton({ stock.toIntOrNull()?.let { n ->
@@ -401,4 +410,4 @@ private fun Request(r: DocumentSnapshot, auth: FirebaseAuth, db: FirebaseFiresto
             }
         }
     }
-} 
+}
