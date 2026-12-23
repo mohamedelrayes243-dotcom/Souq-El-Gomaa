@@ -53,6 +53,7 @@ fun notify(target: String, message: String) {
 }
 
 fun ar(status: String): String {
+    if (status == "ready") return "جاهز للاستلام"
     return when (status.lowercase()) {
         "pending" -> "قيد الانتظار"
         "confirmed" -> "تم التأكيد"
