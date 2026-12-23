@@ -103,6 +103,12 @@ private fun HomeAds(open: () -> Unit) {
                         .background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 18.dp, vertical = 6.dp),
                         color = Color.White, fontSize = 17.sp)
                 }
+                if (a.text("merchantName").isNotEmpty()) Column(Modifier.padding(10.dp)) {
+                    Text("🏪 ${a.text("merchantName")} — خصم ${a.text("discount")}%")
+                    Text(a.text("details"))
+                    val context = androidx.compose.ui.platform.LocalContext.current
+                    if (a.text("video").startsWith("http")) androidx.compose.material3.TextButton({ context.view(a.text("video")) }) { Text("▶ شاهد الفيديو") }
+                }
                 LinearProgressIndicator(progress = { progress }, color = Color(0xFFD32F2F),
                     modifier = Modifier.fillMaxWidth().height(6.dp))
             }
