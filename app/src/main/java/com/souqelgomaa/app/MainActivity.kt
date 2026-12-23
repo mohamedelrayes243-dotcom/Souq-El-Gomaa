@@ -106,7 +106,7 @@ object Store {
         }
         Config.start()
         db.collection("categories").whereEqualTo("active", true).addSnapshotListener { s, _ ->
-            if (s != null) categories = s.documents.map { Category(it.id, it.text("name"), it.text("icon"), it.text("parentId")) }
+            if (s != null) categories = s.documents.sortedBy { it.num("order") }.map { Category(it.id, it.text("name"), it.text("icon"), it.text("parentId")) }
         }
     }
     fun qty(id: String, n: Int) {
@@ -154,6 +154,7 @@ class MainActivity : ComponentActivity() {
             .setApplicationId("1:541725943499:web:d4e8c81179a96a84791d4e")
             .setProjectId("sharkia-shopping").build())
         Store.start(this)
+        Prefs.start(this)
         setContent {
             val colors = if (dark) darkColorScheme(primary = Color(0xFF4FCB9F))
                          else lightColorScheme(primary = Green, background = Color(0xFFF4F7F5), surfaceVariant = Color.White, surfaceContainer = Color.White)
@@ -334,7 +335,7 @@ fun Header(back: (() -> Unit)?, go: (String) -> Unit, route: String) {
                 }
                 Text(name, Modifier.padding(horizontal = 8.dp), color = Color.White, fontSize = 15.sp, maxLines = 1)
             }
-            IconButton({ dark = !dark }) { Text(if (dark) "☀️" else "🌙", fontSize = 18.sp) }
+            IconButton({ dark = !dark; Prefs.save() }) { Text(if (dark) "☀️" else "🌙", fontSize = 18.sp) }
             listOf("notifications" to "🔔", "messages" to "✉️").forEach { (r, icon) ->
                 val n = counts[r] ?: 0
                 IconButton({ go(r) }) {
@@ -724,7 +725,7 @@ fun LightBubble(modifier: Modifier) {
         .size(38.dp).clip(androidx.compose.foundation.shape.CircleShape)
         .background(if (dark) Color.White else Color.Black)
         .pointerInput(Unit) { detectDragGestures { change, drag -> change.consume(); x += drag.x; y += drag.y } }
-        .clickable { dark = !dark }, Alignment.Center) {
+        .clickable { dark = !dark; Prefs.save() }, Alignment.Center) {
         Text("◐", color = if (dark) Color.Black else Color.White, fontSize = 20.sp)
     }
 }
