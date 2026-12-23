@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package com.souqelgomaa.app
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.verticalScroll
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -86,7 +87,8 @@ fun AdminScreen() {
             tabs.forEachIndexed { i, t ->
                 if (i == 12) return@forEachIndexed
                 val n = waiting[i] ?: 0
-                FilterChip(tab == i, { tab = i }, { Text(if (n > 0) "$t ($n)" else t) }, Modifier.padding(4.dp))
+                BadgedBox(badge = { if (n > 0) Badge(containerColor = Color(0xFFD32F2F), contentColor = Color.White) { Text("$n") } },
+                    modifier = Modifier.padding(4.dp)) { FilterChip(tab == i, { tab = i }, { Text(t) }) }
             }
         }
         if (tab == 16) SouqDesign(auth, db)
@@ -111,51 +113,17 @@ fun AdminScreen() {
                     }
                     items(data["coupons"].orEmpty(), key = { it.id }) { Toggle(it, "${it.text("code")} — ${it.text("value")}", ::fail) }
                 }
-                8 -> item {
-                    var selected by remember { mutableStateOf("") }
-                    var percent by remember { mutableStateOf("") }
-                    SouqPicker(products, selected) { selected = it }
-                    products.find { it.id == selected }?.let { p ->
-                        val on = p.getBoolean("discountActive") == true
-                        Text("${p.text("name")} — ${p.text("price")} ج.م" + if (on) " (خصم ${p.text("discountValue")}%)" else "")
-                        Field(percent, "نسبة الخصم %") { percent = it }
-                        Big("تفعيل الخصم") {
-                            val v = percent.toDoubleOrNull()
-                            if (v != null && v > 0 && v < 100) p.reference.update(mapOf("discountActive" to true, "discountType" to "percentage",
-                                "discountValue" to v, "discountStartAt" to null, "discountEndAt" to null))
-                                .addOnSuccessListener { percent = ""; c.toast("اتفعل") }.addOnFailureListener(::fail)
-                            else c.toast("اكتب نسبة صحيحة")
-                        }
-                        OutlinedButton({ p.reference.update("discountActive", false).addOnFailureListener(::fail) },
-                            Modifier.fillMaxWidth()) { Text("إيقاف الخصم") }
-                    }
-                }
+                8 -> item { ManagerDiscounts(products) }
                 9 -> {
                     val pending = data["requests"].orEmpty().filter { it.text("status") == "pending" }
                     if (pending.isEmpty()) item { Text("لا توجد طلبات") }
                     items(pending, key = { it.id }) { Request(it, auth, db) }
                 }
-                11 -> {
-                    val list = data["staff"].orEmpty().sortedBy { it.text("status") != "pending" }
-                    if (list.isEmpty()) item { Text("لا توجد طلبات انضمام") }
-                    items(list, key = { it.id }) { s ->
-                        val kind = if (s.text("role") == "merchant") "تاجر" else "مندوب"
-                        val state = mapOf("pending" to "مستني", "approved" to "مقبول", "rejected" to "مرفوض")[s.text("status")]
-                        Card(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(12.dp)) {
-                                Text("$kind: ${s.text("name")} — $state")
-                                Text("${s.text("phone")} | ${s.text("email")}")
-                                Row {
-                                    listOf("approved" to "موافقة", "rejected" to "رفض / إيقاف").forEach { (st, label) ->
-                                        TextButton({
-                                            s.reference.update("status", st).addOnSuccessListener {
-                                                notice(s.id, "طلب الانضمام", if (st == "approved") "تمت الموافقة على حسابك" else "تم رفض أو إيقاف حسابك")
-                                            }.addOnFailureListener(::fail)
-                                        }) { Text(label) }
-                                    }
-                                }
-                            }
-                        }
+                11 -> item {
+                    ManagerJoin(data["staff"].orEmpty()) { s, st ->
+                        s.reference.update("status", st).addOnSuccessListener {
+                            notice(s.id, "طلب الانضمام", if (st == "approved") "تمت الموافقة على حسابك" else "تم رفض أو إيقاف حسابك")
+                        }.addOnFailureListener(::fail)
                     }
                 }
                 12 -> {
@@ -190,7 +158,7 @@ fun AdminScreen() {
                         }
                     }
                 }
-                13 -> item { SouqAdsAdmin(auth, db) }
+                13 -> item { ManagerAds(auth, db) }
                 10 -> item {
                     val sold = mutableMapOf<String, Int>()
                     orders.filter { it.text("status") !in listOf("cancelled", "returned") }.forEach { o ->
@@ -211,7 +179,7 @@ fun AdminScreen() {
                         ListItem(headlineContent = { Text(k) }, trailingContent = { Text("$v") })
                     }
                 }
-                1 -> items(orders, key = { it.id }) { o ->
+                1 -> items(orders.filter { it.getBoolean("archived") != true }, key = { it.id }) { o ->
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp)) {
                             Text("${o.text("code")} — ${o.text("total")} ج.م")
@@ -228,6 +196,9 @@ fun AdminScreen() {
                                         }.addOnFailureListener(::fail)
                                     }, { Text(label) }, Modifier.padding(2.dp))
                                 }
+                            }
+                            ConfirmButton("🗑️ مسح الطلب من القائمة", "تمسح الطلب ${o.text("code")} من قائمتك؟") {
+                                o.reference.update("archived", true).addOnFailureListener(::fail)
                             }
                         }
                     }
@@ -282,10 +253,7 @@ fun AdminScreen() {
                         }
                     }
                 }
-                3 -> items(customers, key = { it.id }) { u ->
-                    ListItem(headlineContent = { Text(u.text("name")) },
-                        supportingContent = { Text("${u.text("email")} ${u.text("phone")}") })
-                }
+                3 -> item { ManagerCustomers(customers, data["staff"].orEmpty(), data["couriers"].orEmpty(), orders) }
                 4 -> item {
                     var message by remember { mutableStateOf(false) }
                     Row {
@@ -312,7 +280,7 @@ fun AdminScreen() {
     }
 }
 
-private fun upload(bytes: ByteArray, type: String, token: String): String {
+fun upload(bytes: ByteArray, type: String, token: String): String {
     val line = "----souq"
     val con = java.net.URL("https://fhvxsccyabyhkrdhucaw.supabase.co/functions/v1/admin-image-upload")
         .openConnection() as java.net.HttpURLConnection
@@ -435,13 +403,19 @@ private fun Request(r: DocumentSnapshot, auth: FirebaseAuth, db: FirebaseFiresto
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
             val kind = mapOf("add" to "إضافة منتج", "delete" to "إلغاء منتج", "discount" to "خصم")[type]
-            Text("$kind: ${r.text("productName")}")
+            Text("🆕 $kind", color = Color(0xFFD32F2F), style = MaterialTheme.typography.titleMedium)
+            Text(r.text("productName"), style = MaterialTheme.typography.titleLarge)
+            val preview = remember(r.id) { d["imageData"]?.toString().orEmpty().takeIf { it.isNotEmpty() }
+                ?.let { android.util.Base64.decode(it.substringAfter(","), android.util.Base64.DEFAULT) } }
+            if (preview != null) coil.compose.AsyncImage(preview, null, Modifier.fillMaxWidth().height(150.dp))
             Text("التاجر: ${r.text("merchantName")}")
             if (type == "add") Text("السعر: ${d["price"]} | الكمية: ${d["stock"]}")
             if (type == "discount") Text("الخصم: ${d["discountValue"]}%")
             Row {
-                TextButton({ approve() }, enabled = !busy) { Text("موافقة") }
-                TextButton({ commit(false, "") }, enabled = !busy) { Text("رفض") }
+                Button({ approve() }, Modifier.weight(1f).padding(4.dp), enabled = !busy,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32))) { Text("✔ موافقة") }
+                Button({ commit(false, "") }, Modifier.weight(1f).padding(4.dp), enabled = !busy,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F))) { Text("✖ رفض") }
             }
         }
     }
@@ -501,66 +475,15 @@ private fun SouqCategories(auth: FirebaseAuth, db: FirebaseFirestore) {
                     if (d.text("image").isNotEmpty()) coil.compose.AsyncImage(d.text("image"), null, Modifier.fillMaxWidth().height(100.dp))
                     Toggle(d, d.text("name")) { c.toast("تعذر الحفظ: ${it.message}") }
                     TextButton({ target = d; pickOld.launch("image/*") }, enabled = !busy) { Text("📷 تغيير الصورة") }
+                    ConfirmButton("🗑️ حذف القسم", "تحذف قسم ${d.text("name")}؟ منتجاته هتفضل موجودة من غير قسم.") {
+                        d.reference.delete().addOnFailureListener { c.toast("تعذر الحذف: ${it.message}") }
+                    }
                 }
             }
         }
     }
 }
 
-@Composable
-private fun SouqAdsAdmin(auth: FirebaseAuth, db: FirebaseFirestore) {
-    val c = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var list by remember { mutableStateOf(listOf<DocumentSnapshot>()) }
-    DisposableEffect(Unit) {
-        val l = db.collection("ads").addSnapshotListener { s, _ -> if (s != null) list = s.documents }
-        onDispose { l.remove() }
-    }
-    var title by remember { mutableStateOf("") }
-    var hours by remember { mutableStateOf("") }
-    var image by remember { mutableStateOf<android.net.Uri?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { image = it }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Field(title, "عنوان العرض") { title = it }
-        Field(hours, "مدة العرض بالساعات (مثلاً 24)") { hours = it }
-        Big(if (image == null) "📷 صورة الإعلان" else "✅ تم اختيار الصورة") { pick.launch("image/*") }
-        image?.let { coil.compose.AsyncImage(it, null, Modifier.fillMaxWidth().height(160.dp)) }
-        Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
-            val h = hours.toLongOrNull()
-            val uri = image
-            if (title.isBlank() || h == null || h <= 0 || h > 8760 || uri == null) c.toast("كمّل العنوان والمدة والصورة")
-            else {
-                busy = true
-                auth.currentUser!!.getIdToken(false).addOnSuccessListener { t ->
-                    scope.launch {
-                        try {
-                            val url = withContext(Dispatchers.IO) {
-                                upload(c.contentResolver.openInputStream(uri)!!.use { it.readBytes() },
-                                    c.contentResolver.getType(uri) ?: "image/jpeg", t.token!!)
-                            }
-                            db.collection("ads").add(mapOf("title" to title.trim(), "image" to url, "active" to true,
-                                "endAt" to com.google.firebase.Timestamp(Date(System.currentTimeMillis() + h * 3600000)),
-                                "createdAt" to FieldValue.serverTimestamp()))
-                                .addOnSuccessListener { title = ""; hours = ""; image = null; busy = false; c.toast("الإعلان نزل") }
-                                .addOnFailureListener { busy = false; c.toast("تعذر الحفظ: ${it.message}") }
-                        } catch (e: Exception) { busy = false; c.toast(e.message ?: "تعذر الرفع") }
-                    }
-                }.addOnFailureListener { busy = false; c.toast("سجل دخول المدير تاني") }
-            }
-        }) { Text(if (busy) "جاري النشر..." else "📢 نشر الإعلان") }
-        list.forEach { d ->
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(10.dp)) {
-                    val end = d.getTimestamp("endAt")?.toDate()
-                    Text(d.text("title"))
-                    Text(if (end != null && end.after(Date())) "ينتهي: ${java.text.DateFormat.getDateTimeInstance().format(end)}" else "انتهى")
-                    TextButton({ d.reference.delete().addOnFailureListener { c.toast("تعذر الحذف") } }) { Text("حذف") }
-                }
-            }
-        }
-    }
-}
 @Composable
 private fun SouqDesign(auth: FirebaseAuth, db: FirebaseFirestore) {
     val c = LocalContext.current
@@ -587,7 +510,11 @@ private fun SouqDesign(auth: FirebaseAuth, db: FirebaseFirestore) {
                             upload(c.contentResolver.openInputStream(uri)!!.use { it.readBytes() },
                                 c.contentResolver.getType(uri) ?: "image/jpeg", t.token!!)
                         }
-                        save(if (target == "logo") mapOf("logo" to url) else mapOf("slides" to Config.slides + url))
+                        save(when (target) {
+                            "logo" -> mapOf("logo" to url)
+                            "food" -> mapOf("texts" to mapOf("foodImage" to url))
+                            else -> mapOf("slides" to Config.slides + url)
+                        })
                     } catch (e: Exception) { c.toast(e.message ?: "تعذر رفع الصورة") }
                     busy = false
                 }
@@ -618,6 +545,8 @@ private fun SouqDesign(auth: FirebaseAuth, db: FirebaseFirestore) {
             coil.compose.AsyncImage(url, null, Modifier.fillMaxWidth().height(110.dp))
             TextButton({ save(mapOf("slides" to Config.slides - url)) }) { Text("حذف الصورة") }
         }
+        Big("🍽️ تغيير صورة المأكولات") { target = "food"; pick.launch("image/*") }
+        DesignMenus(::save)
         Text("ترتيب وإظهار أقسام الرئيسية")
         val labels = mapOf("ads" to "📢 الإعلانات", "offers" to "🔥 العروض", "banner" to "🖼️ البانر", "food" to "🍽️ المأكولات")
         Config.order.forEachIndexed { i, key ->
