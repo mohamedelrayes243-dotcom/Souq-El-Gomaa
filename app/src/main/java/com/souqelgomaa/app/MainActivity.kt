@@ -69,7 +69,7 @@ val auth get() = FirebaseAuth.getInstance()
 data class Product(val id: String, val name: String, val image: String, val category: String,
                    val description: String, val price: Double, val sale: Double,
                    val extra: Map<String, String> = emptyMap())
-data class Category(val id: String, val name: String, val icon: String, val parent: String)
+data class Category(val id: String, val name: String, val icon: String, val parent: String, val image: String = "")
 
 fun DocumentSnapshot.num(k: String) = get(k)?.toString()?.toDoubleOrNull() ?: 0.0
 fun DocumentSnapshot.text(k: String) = get(k)?.toString() ?: ""
@@ -85,7 +85,7 @@ fun product(d: DocumentSnapshot): Product {
     val sale = if (!on) price else if (d.text("discountType") == "fixed") price - v else price * (1 - v / 100)
     return Product(d.id, d.text("name"), d.text("imageUrl").ifEmpty { d.text("image") },
         d.text("categoryId"), d.text("description"), price, Math.round(sale.coerceIn(0.0, maxOf(price, 0.0)) * 100) / 100.0,
-        listOf("categoryName", "brand", "rating", "stock", "specifications", "details").associateWith { d.text(it) })
+        listOf("categoryName", "brand", "rating", "stock", "specifications", "details", "restaurantId").associateWith { d.text(it) })
 }
 
 object Store {
@@ -106,7 +106,7 @@ object Store {
         }
         Config.start()
         db.collection("categories").whereEqualTo("active", true).addSnapshotListener { s, _ ->
-            if (s != null) categories = s.documents.sortedBy { it.num("order") }.map { Category(it.id, it.text("name"), it.text("icon"), it.text("parentId")) }
+            if (s != null) categories = s.documents.sortedBy { it.num("order") }.map { Category(it.id, it.text("name"), it.text("icon"), it.text("parentId"), it.text("image")) }
         }
     }
     fun qty(id: String, n: Int) {
@@ -258,7 +258,8 @@ fun App() {
                     items(Store.categories) { c ->
                         Card(Modifier.padding(6.dp).clickable { nav.navigate("cat/${c.id}") }) {
                             Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(c.icon.ifEmpty { "🛍️" }, style = MaterialTheme.typography.displaySmall)
+                                if (c.image.isNotEmpty()) AsyncImage(c.image, c.name, Modifier.fillMaxWidth().height(100.dp))
+                                else Text(c.icon.ifEmpty { "🛍️" }, style = MaterialTheme.typography.displaySmall)
                                 Text(c.name)
                             }
                         }
@@ -270,16 +271,12 @@ fun App() {
                 val ids = Store.categories.filter { it.parent == id }.map { it.id } + id
                 Grid(Store.products.filter { it.category in ids }, open)
             }
-            composable("all") { Grid(Store.products, open) }
+            composable("all") { Grid(Store.products.filter { it.extra["restaurantId"].isNullOrEmpty() }, open) }
             composable("admin_panel") { AdminScreen() }
             composable("courier") { CourierScreen() }
             composable("merchant") { MerchantScreen { go("me") } }
             composable("settings") { SouqSettingsPage { go(it) } }
-            composable("food") {
-                val roots = Store.categories.filter { "مأكولات" in it.name || "مطاعم" in it.name }.map { it.id }
-                val ids = roots + Store.categories.filter { it.parent in roots }.map { it.id }
-                Grid(Store.products.filter { it.category in ids }, open)
-            }
+            composable("food") { RestaurantsScreen(open) }
             composable("notifications") { Inbox("notifications") }
             composable("messages") { Inbox("messages") }
             composable("favs") { Grid(Store.products.filter { it.id in Store.favs }, open) }
@@ -364,7 +361,7 @@ fun Home(open: (String) -> Unit, go: (String) -> Unit) {
     val c = LocalContext.current
     Column {
         if (Config.shows("search")) SouqSearch(q) { q = it }
-        Grid(Store.products.filter { p ->
+        Grid(Store.products.filter { it.extra["restaurantId"].isNullOrEmpty() }.filter { p ->
             p.name.contains(q.trim(), true) || Store.categories.any { it.id == p.category && it.name.contains(q.trim()) }
         }, open, header = { SouqSections(open, go) }) {
             var about by remember { mutableStateOf(false) }
