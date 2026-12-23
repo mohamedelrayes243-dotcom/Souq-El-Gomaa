@@ -233,7 +233,7 @@ fun AdminScreen() {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.horizontalScroll(rememberScrollState())) {
             listOf("الرئيسية", "الطلبات", "المنتجات", "العملاء", "الإشعارات", "إضافة منتج", "طلبات التجار",
-                "الأقسام", "الخصومات", "الإعلانات", "التصميم", "التجار والمناديب", "الشات", "الأكثر مبيعًا").forEachIndexed { i, t ->
+                "الأقسام", "الخصومات", "الإعلانات", "التصميم", "التجار والمناديب", "الشات", "الأكثر مبيعًا", "المطاعم").forEachIndexed { i, t ->
                 FilterChip(tab == i, { tab = i }, { Text(t) }, Modifier.padding(4.dp))
             }
         }
@@ -327,27 +327,35 @@ fun AdminScreen() {
                 3 -> item { ManagerCustomers(customers, data["staff"].orEmpty(), data["couriers"].orEmpty(), orders) }
                 4 -> item {
                     var message by remember { mutableStateOf(false) }
+                    var one by remember { mutableStateOf("") }
+                    Row(Modifier.horizontalScroll(rememberScrollState())) {
+                        FilterChip(one.isEmpty(), { one = "" }, { Text("👥 الجميع") }, Modifier.padding(3.dp))
+                        customers.forEach { u ->
+                            FilterChip(one == u.id, { one = u.id }, { Text(u.text("name").ifEmpty { u.text("email") }) }, Modifier.padding(3.dp))
+                        }
+                    }
                     Row {
                         FilterChip(!message, { message = false }, { Text("إشعار") }, Modifier.padding(4.dp))
                         FilterChip(message, { message = true }, { Text("رسالة") }, Modifier.padding(4.dp))
                     }
                     Field(title, "العنوان") { title = it }
                     Field(body, "نص الإشعار") { body = it }
-                    Big("إرسال لكل العملاء") {
+                    Big(if (one.isEmpty()) "إرسال لكل العملاء" else "إرسال للعميل المختار") {
                         if (title.isNotBlank() && body.isNotBlank()) {
-                            customers.forEach {
+                            customers.filter { one.isEmpty() || it.id == one }.forEach {
                                 db.collection(if (message) "messages" else "notifications").add(mapOf(
                                     "userId" to it.id, "title" to title, "body" to body, "read" to false, "from" to "admin",
                                     "date" to java.text.DateFormat.getDateTimeInstance().format(Date()),
                                     "createdAt" to FieldValue.serverTimestamp())).addOnFailureListener(::fail)
                             }
-                            c.toast("اتبعت لـ ${customers.size} عميل"); title = ""; body = ""
+                            c.toast("اتبعت"); title = ""; body = ""
                         }
                     }
                 }
                 5 -> item { AddProduct(auth, db) }
                 6 -> items(requests, key = { it.id }) { r -> Request(r, auth, db) }
                 7 -> item { SouqCategories(auth, db) }
+                14 -> item { AdminRestaurants(auth, db) }
                 8 -> item { ManagerDiscounts(products) }
                 9 -> item { ManagerAds(auth, db) }
                 11 -> item {
