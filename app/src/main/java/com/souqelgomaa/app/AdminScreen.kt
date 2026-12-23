@@ -24,6 +24,15 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import java.util.Calendar
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import java.util.Date
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 const val ADMIN_ID = "yhYwjrlNYQWkO4nFvbBmhHS0E1u1"
 fun staffApp(): FirebaseApp {
@@ -176,12 +185,61 @@ fun AdminExtra() {
         }
     }
 }
-?: 1)
-                        }
-                    }
-                    Text("الأكثر مبيعًا")
-                    sold.entries.sortedByDescending { it.value }.take(10).forEach { Text("${it.key} × ${it.value}") }
+
+@Composable
+fun AdminScreen() {
+    val c = LocalContext.current
+    val app = remember { staffApp() }
+    val auth = remember { FirebaseAuth.getInstance(app) }
+    val db = remember { FirebaseFirestore.getInstance(app) }
+    var ok by remember { mutableStateOf(auth.currentUser?.uid == ADMIN_ID) }
+    var email by remember { mutableStateOf("") }
+    var pass by remember { mutableStateOf("") }
+    if (!ok) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("🔐 دخول المدير")
+            Field(email, "البريد الإلكتروني") { email = it }
+            OutlinedTextField(pass, { pass = it }, Modifier.fillMaxWidth(), label = { Text("كلمة المرور") },
+                visualTransformation = PasswordVisualTransformation())
+            Big("دخول") {
+                if (email.isNotBlank() && pass.isNotBlank()) auth.signInWithEmailAndPassword(email.trim(), pass).addOnCompleteListener {
+                    ok = auth.currentUser?.uid == ADMIN_ID
+                    if (!ok) { auth.signOut(); c.toast("بيانات المدير غلط") }
                 }
+            }
+        }
+        return
+    }
+    var data by remember { mutableStateOf(mapOf<String, List<DocumentSnapshot>>()) }
+    DisposableEffect(Unit) {
+        val listeners = listOf("products", "orders", "customers", "staff", "couriers", "requests").map { n ->
+            db.collection(n).addSnapshotListener { s, _ -> if (s != null) data = data + (n to s.documents) }
+        }
+        onDispose { listeners.forEach { it.remove() } }
+    }
+    val products = data["products"].orEmpty()
+    val orders = data["orders"].orEmpty().sortedByDescending { it.text("code") }
+    val customers = data["customers"].orEmpty()
+    val requests = data["requests"].orEmpty().filter { it.text("status") == "pending" }
+    var tab by remember { mutableStateOf(0) }
+    var title by remember { mutableStateOf("") }
+    var body by remember { mutableStateOf("") }
+    fun fail(e: Exception) = c.toast("تعذر: ${e.message}")
+    fun notice(to: String, t: String, b: String) {
+        if (to.isNotEmpty()) db.collection("notifications").add(mapOf("userId" to to, "title" to t, "body" to b,
+            "read" to false, "from" to "admin", "createdAt" to FieldValue.serverTimestamp())).addOnFailureListener(::fail)
+    }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.horizontalScroll(rememberScrollState())) {
+            listOf("الرئيسية", "الطلبات", "المنتجات", "العملاء", "الإشعارات", "إضافة منتج", "طلبات التجار",
+                "الأقسام", "الخصومات", "الإعلانات", "التصميم", "التجار والمناديب", "الشات", "الأكثر مبيعًا").forEachIndexed { i, t ->
+                FilterChip(tab == i, { tab = i }, { Text(t) }, Modifier.padding(4.dp))
+            }
+        }
+        if (tab == 10) Box(Modifier.weight(1f)) { SouqDesign(auth, db) }
+        else if (tab == 12) Box(Modifier.weight(1f)) { ManagerChats(db) }
+        else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            when (tab) {
                 0 -> item {
                     val valid = orders.filter { it.text("status") !in listOf("cancelled", "returned") }
                     listOf("المنتجات" to products.size, "الطلبات" to orders.size, "العملاء" to customers.size,
@@ -285,6 +343,26 @@ fun AdminExtra() {
                             c.toast("اتبعت لـ ${customers.size} عميل"); title = ""; body = ""
                         }
                     }
+                }
+                5 -> item { AddProduct(auth, db) }
+                6 -> items(requests, key = { it.id }) { r -> Request(r, auth, db) }
+                7 -> item { SouqCategories(auth, db) }
+                8 -> item { ManagerDiscounts(products) }
+                9 -> item { ManagerAds(auth, db) }
+                11 -> item {
+                    ManagerJoin(data["staff"].orEmpty()) { s, st -> s.reference.update("status", st).addOnFailureListener(::fail) }
+                    CourierTable(data["couriers"].orEmpty(), orders, ::fail)
+                }
+                13 -> item {
+                    val sold = mutableMapOf<String, Int>()
+                    orders.filter { it.text("status") !in listOf("cancelled", "returned") }.forEach { o ->
+                        (o.get("items") as? List<*>)?.filterIsInstance<Map<*, *>>()?.forEach {
+                            val name = it["name"].toString()
+                            sold[name] = (sold[name] ?: 0) + (it["qty"]?.toString()?.toIntOrNull() ?: 1)
+                        }
+                    }
+                    Text("الأكثر مبيعًا")
+                    sold.entries.sortedByDescending { it.value }.take(10).forEach { Text("${it.key} × ${it.value}") }
                 }
             }
             item { OutlinedButton({ auth.signOut(); ok = false }, Modifier.fillMaxWidth()) { Text("خروج المدير") } }
