@@ -206,11 +206,12 @@ fun App() {
         }
     ) { pad ->
         val popup = sheet
-        if (popup != null && (popup.startsWith("product:") || popup in listOf("cart", "notifications", "messages"))) {
+        if (popup != null && (popup.startsWith("product:") || popup in listOf("cart", "notifications", "messages", "assistant"))) {
             val p = Store.products.find { it.id == popup.substringAfter(":") }
-            val title = when (popup) { "cart" -> "سلة المشتريات"; "notifications" -> "🔔 الإشعارات"; "messages" -> "✉️ الرسائل"; else -> p?.name ?: "" }
+            val title = when (popup) { "assistant" -> "🤖 المساعد الذكي"; "cart" -> "سلة المشتريات"; "notifications" -> "🔔 الإشعارات"; "messages" -> "✉️ الرسائل"; else -> p?.name ?: "" }
             Popup(title, { sheet = null }) {
                 when (popup) {
+                    "assistant" -> Assistant()
                     "cart" -> Cart {
                         sheet = null
                         nav.navigate(if (auth.currentUser == null) "me" else "checkout")
@@ -297,11 +298,12 @@ fun Header(back: (() -> Unit)?, go: (String) -> Unit, route: String) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (back != null) IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع", tint = Color.White) }
             Text("سوق الجمعة", Modifier.weight(1f), color = Color.White, fontSize = 22.sp)
+            IconButton({ sheet = "assistant" }) { Text("🤖", fontSize = 20.sp) }
             IconButton({ go("notifications") }) { Text("🔔", fontSize = 20.sp) }
             IconButton({ go("messages") }) { Text("✉️", fontSize = 20.sp) }
         }
         Row(Modifier.fillMaxWidth().padding(6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-            listOf("me" to "👤 حسابي", "favs" to "♡ المفضلة", "cart" to "🛒 السلة").forEach { (r, t) ->
+            listOf("me" to "👤 حسابي", "cart" to "🛒 السلة").forEach { (r, t) ->
                 BadgedBox(badge = { if (r == "cart" && Store.cart.isNotEmpty()) Badge { Text("${Store.cart.size}") } }) {
                     Button({ go(r) }, shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Deep)) { Text(t) }
@@ -330,7 +332,8 @@ fun Home(open: (String) -> Unit, go: (String) -> Unit) {
         OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(10.dp), singleLine = true,
             shape = RoundedCornerShape(16.dp), placeholder = { Text("ابحث عن منتج، ماركة أو قسم...") },
             leadingIcon = { Icon(Icons.Filled.Search, null) },
-            trailingIcon = { val focus = androidx.compose.ui.platform.LocalFocusManager.current; TextButton({ focus.clearFocus() }) { Text("بحث") } })
+            trailingIcon = { val focus = androidx.compose.ui.platform.LocalFocusManager.current
+                Row { VoiceButton { q = it }; TextButton({ focus.clearFocus() }) { Text("بحث") } } })
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
             listOf("الكل", "العروض", "الأرخص", "الأغلى").forEach { k ->
                 FilterChip(sort == k, { sort = k }, { Text(k) }, Modifier.padding(3.dp))
@@ -348,8 +351,6 @@ fun Home(open: (String) -> Unit, go: (String) -> Unit) {
         }, open, header = { Column {
             Banner { go("all") }
             Food { go("food") }
-            Service("🚚", "توصيل للمنزل", "تسوق من مكانك بسهولة") { go("all") }
-            Service("💬", "خدمة العملاء", "أرقام التواصل") { c.view("https://wa.me/2001008409868") }
             Text("المنتجات", Modifier.padding(12.dp), fontSize = 22.sp)
         } }) {
             var about by remember { mutableStateOf(false) }
@@ -363,6 +364,8 @@ fun Home(open: (String) -> Unit, go: (String) -> Unit) {
                 Big("اتصال: 01008409868") { c.view("tel:01008409868") }
                 Big("واتساب: 01008409868") { c.view("https://wa.me/2001008409868") }
                 Big("اتصال: 0553839105") { c.view("tel:0553839105") }
+            Service("🚚", "توصيل للمنزل", "تسوق من مكانك بسهولة") { go("all") }
+            Service("💬", "خدمة العملاء", "أرقام التواصل") { c.view("https://wa.me/2001008409868") }
                 Big("عن المتجر") { about = true }
                 Text("© 2026 Souq El Gomaa — سوق الجمعة", color = Color.White)
             }
@@ -515,13 +518,14 @@ fun Account(guest: () -> Unit, orders: () -> Unit) {
     var name by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     var register by remember { mutableStateOf(false) }
+    var place by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     fun done(t: com.google.android.gms.tasks.Task<com.google.firebase.auth.AuthResult>) {
         busy = false
         if (!t.isSuccessful) return c.toast("تعذر: ${t.exception?.localizedMessage}")
         user = auth.currentUser
         if (register) db.collection("customers").document(user!!.uid).set(mapOf(
-            "name" to name.trim(), "phone" to phone.trim(), "email" to email.trim(),
+            "name" to name.trim(), "phone" to phone.trim(), "email" to email.trim(), "location" to place,
             "createdAt" to FieldValue.serverTimestamp()), com.google.firebase.firestore.SetOptions.merge())
         c.toast("مرحبًا بك ${name.trim()}")
     }
@@ -535,6 +539,7 @@ fun Account(guest: () -> Unit, orders: () -> Unit) {
             if (register) {
                 Field(name, "الاسم") { name = it }
                 Field(phone, "الموبايل") { phone = it }
+                LocationButton(place) { place = it }
             }
             Button({
                 if (email.isBlank() || pass.length < 6 || (register && name.length < 2)) c.toast("كمّل البيانات (كلمة المرور 6 على الأقل)")
@@ -568,11 +573,13 @@ fun Account(guest: () -> Unit, orders: () -> Unit) {
 fun Checkout(done: () -> Unit) {
     val c = LocalContext.current
     var f by remember { mutableStateOf(List(5) { "" }) }
+    var location by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val labels = listOf("الاسم", "الموبايل", "المحافظة", "المدينة", "العنوان")
     LazyColumn(contentPadding = PaddingValues(16.dp)) {
         item {
             labels.forEachIndexed { i, l -> Field(f[i], l) { v -> f = f.toMutableList().also { it[i] = v } } }
+            LocationButton(location) { location = it }
             Button({
                 val user = auth.currentUser
                 val lines = Store.lines()
@@ -582,7 +589,7 @@ fun Checkout(done: () -> Unit) {
                     busy = true
                     db.collection("orders").add(mapOf(
                         "code" to "SH${System.currentTimeMillis()}", "userId" to user.uid, "customerEmail" to (user.email ?: ""),
-                        "name" to f[0], "phone" to f[1], "governorate" to f[2], "city" to f[3], "address" to f[4],
+                        "name" to f[0], "phone" to f[1], "governorate" to f[2], "city" to f[3], "address" to f[4], "landmark" to location,
                         "pay" to "الدفع عند الاستلام", "total" to Store.total() - Store.discount(), "subtotal" to Store.total(),
                         "coupon" to (if (Store.discount() > 0) Store.coupon?.text("code") else null),
                         "couponDiscount" to Store.discount(),
