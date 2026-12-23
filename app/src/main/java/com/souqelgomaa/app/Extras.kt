@@ -89,7 +89,7 @@ private fun answer(q: String): Pair<String, List<Product>> {
         "رخيص" in q || "أرخص" in q || "ارخص" in q -> "أرخص المنتجات:" to Store.products.sortedBy { it.sale }.take(5)
         "طلب" in q -> "تقدر تتابع طلباتك من «طلباتي» في الشريط اللي فوق." to emptyList()
         "توصيل" in q || "شحن" in q -> "بنوصل للمنزل. حدد موقعك وانت بتأكد الطلب." to emptyList()
-        "خدمة" in q || "رقم" in q || "تواصل" in q -> "خدمة العملاء: 01008409868 أو 0553839105" to emptyList()
+        "خدمة" in q || "رقم" in q || "تواصل" in q -> "خدمة العملاء: ${Config.phone} أو ${Config.landline}" to emptyList()
         found.isNotEmpty() -> "لقيتلك:" to found.take(5)
         else -> "اسألني عن منتج بالاسم، أو العروض، أو الأرخص، أو التوصيل." to emptyList()
     }
