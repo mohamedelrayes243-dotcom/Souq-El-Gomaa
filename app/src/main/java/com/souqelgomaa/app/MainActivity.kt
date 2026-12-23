@@ -57,6 +57,8 @@ val Deep = Color(0xFF063D2E)
 val Gold = Color(0xFFD4A62A)
 const val WEB_CLIENT_ID = "541725943499-5srdv2hqg8kp6eo040ra1raa3tuvqc5j.apps.googleusercontent.com"
 var dark by mutableStateOf(false)
+var sheet by mutableStateOf<String?>(null)
+fun addToCart(p: Product) { Store.qty(p.id, (Store.cart[p.id] ?: 0) + 1); sheet = "cart" }
 fun Context.view(url: String) = runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     .onFailure { toast("مفيش تطبيق يفتح الرابط") }
 
@@ -182,10 +184,9 @@ fun App() {
     val tabs = listOf(Triple("home", "الرئيسية", "🏠"), Triple("cats", "الأقسام", "🗂️"),
         Triple("favs", "المفضلة", "♡"), Triple("admin", "الإدارة", "⚙️"),
         Triple("me", "حسابي", "👤"))
-    var sheet by remember { mutableStateOf<String?>(null) }
     val c = LocalContext.current
     fun go(r: String) {
-        if (r in listOf("favs", "orders", "notifications", "messages", "admin")) sheet = r
+        if (r in listOf("cart", "favs", "orders", "notifications", "messages", "admin")) sheet = r
         else nav.navigate(r) { popUpTo("home") { saveState = true }; launchSingleTop = true; restoreState = true }
     }
     Scaffold(
@@ -204,15 +205,30 @@ fun App() {
             }
         }
     ) { pad ->
-        sheet?.let { name ->
+        val popup = sheet
+        if (popup != null && (popup.startsWith("product:") || popup in listOf("cart", "notifications", "messages"))) {
+            val p = Store.products.find { it.id == popup.substringAfter(":") }
+            val title = when (popup) { "cart" -> "سلة المشتريات"; "notifications" -> "🔔 الإشعارات"; "messages" -> "✉️ الرسائل"; else -> p?.name ?: "" }
+            Popup(title, { sheet = null }) {
+                when (popup) {
+                    "cart" -> Cart {
+                        sheet = null
+                        nav.navigate(if (auth.currentUser == null) "me" else "checkout")
+                    }
+                    "notifications", "messages" -> {
+                        Text("مرحبًا ${auth.currentUser?.displayName ?: "بيك"} 👋", Modifier.padding(bottom = 8.dp))
+                        Inbox(popup)
+                    }
+                    else -> if (p != null) Details(p)
+                }
+            }
+        } else popup?.let { name ->
             ModalBottomSheet(onDismissRequest = { sheet = null }) {
                 Box(Modifier.fillMaxWidth().fillMaxHeight(if (name == "admin") 0.5f else 0.85f)) {
                     fun move(r: String) { sheet = null; go(r) }
                     when {
-                        name.startsWith("product:") -> Store.products.find { it.id == name.substringAfter(":") }?.let { Details(it) }
                         name == "favs" -> Grid(Store.products.filter { it.id in Store.favs }, { sheet = "product:$it" })
                         name == "orders" -> Orders { move("all") }
-                        name == "notifications" || name == "messages" -> Inbox(name)
                         else -> Column(Modifier.padding(16.dp)) {
                             Text("الإدارة", fontSize = 22.sp)
                             Big("👑 المدير") { move("admin_panel") }
@@ -332,7 +348,6 @@ fun Home(open: (String) -> Unit, go: (String) -> Unit) {
         }, open, header = { Column {
             Banner { go("all") }
             Food { go("food") }
-            Updates(go)
             Service("🚚", "توصيل للمنزل", "تسوق من مكانك بسهولة") { go("all") }
             Service("💬", "خدمة العملاء", "أرقام التواصل") { c.view("https://wa.me/2001008409868") }
             Text("المنتجات", Modifier.padding(12.dp), fontSize = 22.sp)
@@ -366,8 +381,8 @@ fun Inbox(collection: String) {
         onDispose { l.remove() }
     }
     if (list.isEmpty()) Text("مفيش حاجة لسه", Modifier.padding(24.dp))
-    else LazyColumn {
-        items(list) { d ->
+    else Column {
+        list.forEach { d ->
             ListItem(headlineContent = { Text(d.text("title")) },
                 supportingContent = { Text(d.text("body") + "\n" + d.text("date")) })
         }
@@ -396,7 +411,7 @@ fun Grid(list: List<Product>, open: (String) -> Unit, header: (@Composable () ->
                         IconButton({ Store.fav(p.id) }) {
                             Icon(if (p.id in Store.favs) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "المفضلة")
                         }
-                        TextButton({ Store.qty(p.id, (Store.cart[p.id] ?: 0) + 1) }) { Text("أضف للسلة") }
+                        TextButton({ addToCart(p) }) { Text("أضف للسلة") }
                     }
                 }
             }
@@ -406,29 +421,55 @@ fun Grid(list: List<Product>, open: (String) -> Unit, header: (@Composable () ->
 }
 
 @Composable
+fun Popup(title: String, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = close) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            Card(Modifier.fillMaxWidth().heightIn(max = 640.dp), shape = RoundedCornerShape(24.dp)) {
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, Modifier.weight(1f), fontSize = 20.sp)
+                    FilledTonalButton(close, shape = RoundedCornerShape(10.dp)) { Text("✕") }
+                }
+                HorizontalDivider()
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), content = content)
+            }
+        }
+    }
+}
+
+@Composable
 fun Details(p: Product) {
     val c = LocalContext.current
-    LazyColumn(contentPadding = PaddingValues(16.dp)) {
-        item {
-            AsyncImage(p.image, p.name, Modifier.fillMaxWidth().height(320.dp))
-            Text(p.name, style = MaterialTheme.typography.headlineSmall)
-            Text("${p.sale} ج.م", color = MaterialTheme.colorScheme.primary)
-            if (p.sale < p.price) Text("بدل ${p.price} ج.م")
-            val x = p.extra
-            Text(listOf(x["categoryName"], x["brand"]).filter { !it.isNullOrBlank() }.joinToString(" • "))
-            Text("★ ${x["rating"].orEmpty().ifBlank { "0" }}  •  المتاح: ${x["stock"].orEmpty()}", color = Gold)
-            Text(p.description, Modifier.padding(vertical = 12.dp))
-            listOf("المواصفات" to x["specifications"], "التفاصيل الفنية" to x["details"]).forEach { (title, body) ->
-                if (!body.isNullOrBlank()) Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                    Column(Modifier.padding(12.dp)) { Text(title, fontSize = 18.sp); Text(body) }
-                }
-            }
-            Button({ Store.qty(p.id, (Store.cart[p.id] ?: 0) + 1); c.toast("اتضاف للسلة") }, Modifier.fillMaxWidth()) { Text("أضف للسلة") }
-            OutlinedButton({
-                c.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
-                    .putExtra(Intent.EXTRA_TEXT, "${p.name} - ${p.sale} ج.م | سوق الجمعة"), "مشاركة"))
-            }, Modifier.fillMaxWidth()) { Icon(Icons.Filled.Share, null); Text(" مشاركة") }
+    val x = p.extra
+    val shape = RoundedCornerShape(10.dp)
+    AsyncImage(p.image, p.name, Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(16.dp)))
+    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (!x["categoryName"].isNullOrBlank()) SuggestionChip({}, { Text(x["categoryName"]!!) })
+        Text("  " + x["brand"].orEmpty())
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("${p.sale} ج.م", fontSize = 30.sp, color = MaterialTheme.colorScheme.primary)
+        if (p.sale < p.price && p.price > 0) {
+            Text("  ${p.price} ج.م  ", textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough)
+            Badge { Text("خصم ${Math.round((1 - p.sale / p.price) * 100)}%") }
         }
+    }
+    Text("★★★★★ (${x["rating"].orEmpty().let { if (it.isBlank() || it == "0") "جديد" else it }})  المتاح: ${x["stock"].orEmpty()}", color = Gold)
+    Text(p.description, Modifier.padding(vertical = 8.dp))
+    listOf("المواصفات" to x["specifications"], "التفاصيل الفنية" to x["details"]).forEach { (title, body) ->
+        if (!body.isNullOrBlank()) Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            Column(Modifier.padding(12.dp)) { Text(title, fontSize = 18.sp); Text(body) }
+        }
+    }
+    Button({ addToCart(p) }, Modifier.fillMaxWidth(), shape = shape) { Text("🛒 أضف إلى السلة") }
+    OutlinedButton({ addToCart(p) }, Modifier.fillMaxWidth(), shape = shape) { Text("⚡ شراء الآن") }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton({ Store.fav(p.id) }, Modifier.weight(1f), shape = shape) {
+            Text(if (p.id in Store.favs) "❤ في المفضلة" else "♡ المفضلة")
+        }
+        OutlinedButton({
+            c.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, "${p.name} - ${p.sale} ج.م | سوق الجمعة"), "مشاركة"))
+        }, Modifier.weight(1f), shape = shape) { Text("↗ مشاركة") }
     }
 }
 
@@ -436,31 +477,29 @@ fun Details(p: Product) {
 fun Cart(checkout: () -> Unit) {
     val c = LocalContext.current
     var code by remember { mutableStateOf("") }
-    LazyColumn(contentPadding = PaddingValues(12.dp)) {
-        items(Store.lines()) { (p, n) ->
-            ListItem(headlineContent = { Text(p.name) }, supportingContent = { Text("${p.sale} ج.م") },
-                trailingContent = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton({ Store.qty(p.id, n - 1) }) { Text("−") }
-                        Text("$n")
-                        TextButton({ Store.qty(p.id, n + 1) }) { Text("+") }
-                    }
-                })
+    val lines = Store.lines()
+    val shape = RoundedCornerShape(10.dp)
+    if (lines.isEmpty()) Text("السلة فارغة", Modifier.fillMaxWidth().padding(32.dp))
+    lines.forEach { (p, n) ->
+        Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            AsyncImage(p.image, p.name, Modifier.size(48.dp))
+            Column(Modifier.weight(1f).padding(horizontal = 6.dp)) { Text(p.name, maxLines = 2); Text("${p.sale} ج.م") }
+            TextButton({ Store.qty(p.id, n - 1) }) { Text("−") }
+            Text("$n")
+            TextButton({ Store.qty(p.id, n + 1) }) { Text("+") }
+            TextButton({ Store.qty(p.id, 0) }) { Text("حذف", color = Color(0xFFD32F2F)) }
         }
-        item {
-            if (Store.lines().isEmpty()) Text("السلة فاضية")
-            else {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(code, { code = it }, Modifier.weight(1f), label = { Text("أدخل كود الخصم") })
-                    Button({ Store.applyCoupon(code, c) }, Modifier.padding(start = 8.dp)) { Text("تطبيق") }
-                }
-                Text("إجمالي المنتجات: ${"%.2f".format(Store.total())} ج.م")
-                if (Store.discount() > 0) Text("خصم الكوبون: ${Store.discount()} ج.م")
-                Text("الإجمالي النهائي: ${"%.2f".format(Store.total() - Store.discount())} ج.م", fontSize = 20.sp)
-                Button(checkout, Modifier.fillMaxWidth()) { Text("إتمام الطلب") }
-            }
-        }
+        HorizontalDivider()
     }
+    Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(code, { code = it }, Modifier.weight(1f), placeholder = { Text("أدخل كود الخصم") }, singleLine = true)
+        Button({ Store.applyCoupon(code, c) }, Modifier.padding(start = 8.dp), shape = shape) { Text("تطبيق") }
+    }
+    Text("إجمالي المنتجات بعد عروضها: ${"%.2f".format(Store.total())} ج.م")
+    if (Store.discount() > 0) Text("خصم الكوبون: ${Store.discount()} ج.م")
+    HorizontalDivider(Modifier.padding(vertical = 6.dp))
+    Text("الإجمالي النهائي: ${"%.2f".format(Store.total() - Store.discount())} ج.م", fontSize = 20.sp)
+    if (lines.isNotEmpty()) Button(checkout, Modifier.fillMaxWidth().padding(top = 8.dp), shape = shape) { Text("متابعة وإتمام الطلب") }
 }
 
 @Composable
