@@ -77,6 +77,10 @@ fun AdminAlerts(openPanel: () -> Unit) {
         onDispose { a.remove(); b.remove() }
     }
     val waiting = adminPending()
-    if (waiting > 0) Big("🔔 $waiting حاجة مستنية موافقتك — افتح الإدارة", openPanel)
+    val c = LocalContext.current
+    if (waiting > 0 && "wait_$waiting" !in Seen.hidden) {
+        Big("🔔 $waiting حاجة مستنية موافقتك — افتح الإدارة", openPanel)
+        TextButton({ Seen.hide(c, "wait_$waiting") }) { Text("🗑️ مسح التنبيه") }
+    }
     LateOrders(orders, couriers)
 }
