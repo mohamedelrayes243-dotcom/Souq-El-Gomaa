@@ -24,15 +24,35 @@ fun notifyUser(userId: String, title: String, body: String) {
 fun areaList(): List<String> {
     val docs = liveDocs("areas") { db.collection("settings") }
     val saved = (docs.find { it.id == "areas" }?.get("list") as? List<*>).orEmpty().map { it.toString() }
-    return (listOf("مدينة ديرب نجم", "صافور") + saved).distinct()
+    return (SHARQIA + saved).distinct()
 }
 
 @Composable
 fun AreaPicker(selected: String, pick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
     Text("اختار منطقتك")
-    Row(Modifier.horizontalScroll(rememberScrollState())) {
-        areaList().forEach { a -> FilterChip(selected == a, { pick(a) }, { Text(a) }, Modifier.padding(2.dp)) }
+    Box {
+        OutlinedButton({ open = true }, Modifier.fillMaxWidth()) { Text("📍 " + selected.ifEmpty { "دوس واختار المنطقة" } + "  ▼") }
+        DropdownMenu(open, { open = false }, Modifier.heightIn(max = 360.dp)) {
+            areaList().forEach { a -> DropdownMenuItem({ Text(a) }, { pick(a); open = false }) }
+        }
     }
+}
+
+// مدن ومراكز الشرقية
+private val SHARQIA = listOf("مدينة ديرب نجم", "صافور", "الزقازيق", "العاشر من رمضان", "منيا القمح", "بلبيس",
+    "مشتول السوق", "القنايات", "أبو حماد", "القرين", "ههيا", "أبو كبير", "فاقوس", "الصالحية الجديدة",
+    "الإبراهيمية", "كفر صقر", "أولاد صقر", "الحسينية", "صان الحجر", "منشأة أبو عمر")
+
+// كل بيانات الطلب في نص الإشعار
+fun orderDetails(order: Map<String, Any?>, area: String): String {
+    val items = (order["items"] as? List<*>).orEmpty().filterIsInstance<Map<*, *>>()
+    val when_ = java.text.SimpleDateFormat("yyyy/MM/dd - hh:mm a", java.util.Locale("ar", "EG")).format(java.util.Date())
+    return "رقم الطلب: ${order["code"]}\n🕒 $when_\nالعميل: ${order["name"]}\nالموبايل: ${order["phone"]}\n" +
+        "المنطقة: $area\nالعنوان: ${order["governorate"]} - ${order["city"]} - ${order["address"]}\n" +
+        (order["landmark"]?.toString().orEmpty().let { if (it.isBlank()) "" else "الموقع: $it\n" }) +
+        items.joinToString("\n") { "• ${it["name"]} ×${it["qty"]} — ${it["price"]} ج.م" } +
+        "\nالتوصيل: ${order["deliveryFee"]} ج.م\nالإجمالي: ${order["total"]} ج.م\nالدفع: ${order["pay"]}"
 }
 
 // يحدد مندوب المنطقة، ويسجل الأوردر، ويبلغ المندوب والتجار
@@ -49,15 +69,14 @@ fun sendOrder(order: Map<String, Any?>, area: String, merchants: List<String>, o
         db.collection("orders").add(data).addOnSuccessListener {
             val items = (order["items"] as? List<*>).orEmpty().filterIsInstance<Map<*, *>>()
             fun names(list: List<Map<*, *>>) = list.joinToString("، ") { "${it["name"]} ×${it["qty"]}" }
-            val details = "${order["code"]} - $area - ${order["total"]} ج.م\n${order["name"]} ${order["phone"]}\n${names(items)}"
+            val details = orderDetails(order, area)
+            notifyUser(order["userId"]?.toString().orEmpty(), "✅ استلمنا طلبك", details)
             notifyUser(ADMIN_ID, "🔴 أوردر جديد", details)
             // لو المنطقة ملهاش مندوب، يوصل لكل المناديب المقبولين
             if (courier != null) notifyUser(courier.id, "🔴 أوردر جديد", details)
             else db.collection("couriers").whereEqualTo("status", "approved").get()
                 .addOnSuccessListener { s -> s.documents.forEach { notifyUser(it.id, "🔴 أوردر جديد", details) } }
-            merchants.forEach { m ->
-                notifyUser(m, "🔴 أوردر جديد", "${order["code"]}\n${names(items.filter { it["merchantId"] == m })}\nافتح إدارة التاجر للقبول")
-            }
+            merchants.forEach { notifyUser(it, "🔴 أوردر جديد", details) }
             ok()
         }.addOnFailureListener { fail() }
     }
