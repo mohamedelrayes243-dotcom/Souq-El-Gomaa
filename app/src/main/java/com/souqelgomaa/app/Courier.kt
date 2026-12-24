@@ -65,16 +65,8 @@ fun CourierScreen() {
     var open by remember { mutableStateOf(listOf<DocumentSnapshot>()) }
     var mine by remember { mutableStateOf(listOf<DocumentSnapshot>()) }
     DisposableEffect(id) {
-        var first = true
-        val a = db.collection("orders").whereIn("status", OPEN).addSnapshotListener { s, _ ->
-            if (s == null) return@addSnapshotListener
-            if (!first && s.documentChanges.any { it.type == com.google.firebase.firestore.DocumentChange.Type.ADDED }) {
-                RingtoneManager.getRingtone(c, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))?.play()
-                c.toast("🔔 فيه أوردر جديد")
-            }
-            first = false
-            open = s.documents
-        }
+        val a = db.collection("orders").whereIn("status", OPEN)
+            .addSnapshotListener { s, _ -> if (s != null) open = s.documents }
         val b = db.collection("orders").whereEqualTo("courierId", id).addSnapshotListener { s, _ -> if (s != null) mine = s.documents }
         onDispose { a.remove(); b.remove() }
     }
