@@ -45,6 +45,7 @@ fun StoreOrders(uid: String) {
         Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
             Column(Modifier.padding(12.dp)) {
                 Text("${o.text("code")} — ${share(o, uid)} ج.م — ${ar(o.text("status"))}")
+                Text("🕒 ${orderDate(o)}")
                 (o.get("items") as? List<*>).orEmpty().filterIsInstance<Map<*, *>>()
                     .filter { it["merchantId"] == uid }.forEach { Text("• ${it["name"]} × ${it["qty"]}") }
                 val status = o.text("status")
