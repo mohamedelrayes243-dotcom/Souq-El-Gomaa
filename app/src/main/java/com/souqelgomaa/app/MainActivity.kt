@@ -189,6 +189,7 @@ fun App() {
     val nav = rememberNavController()
     val route = nav.currentBackStackEntryAsState().value?.destination?.route ?: "home"
     WatchRole()
+    SoundAlerts()
     val panels = listOfNotNull(
         if (userRole == "admin") Triple("admin_panel", "الإدارة", "👑") else null,
         if (isMerchant) Triple("merchant", "إدارة التاجر", "🏪") else null,
@@ -214,7 +215,7 @@ fun App() {
                 tabs.filter { it.first == "settings" || it in panels || Config.shows("tab:${it.first}") }.forEach { (r, baseLabel, baseIcon) ->
                     val label = Config.t("tab:$r", baseLabel)
                     val icon = Config.t("icon:tab:$r", baseIcon)
-                    val count = if (r == "cart") Store.cart.size else if (r == "favs") Store.favs.size else 0
+                    val count = if (r == "cart") Store.cart.size else if (r == "favs") Store.favs.size else panelCount(r)
                     NavigationBarItem(selected = route == r, onClick = { go(r) }, label = { Text(label, fontSize = 10.sp, maxLines = 1) },
                         icon = { BadgedBox(badge = { if (count > 0) Badge { Text("$count") } }) { Text(icon, fontSize = 22.sp) } })
                 }
@@ -235,7 +236,8 @@ fun App() {
                     "notifications", "messages" -> {
                         Text("مرحبًا ${auth.currentUser?.displayName ?: "بيك"} 👋", Modifier.padding(bottom = 8.dp))
                         if (popup == "notifications" && userRole == "admin") AdminAlerts { sheet = null; go("admin_panel") }
-                        Inbox(popup)
+                        val panel = panels.firstOrNull()?.first
+                        Inbox(popup, if (popup == "notifications" && panel != null) ({ sheet = null; go(panel) }) else null)
                     }
                     else -> if (p != null) Details(p)
                 }
@@ -401,7 +403,7 @@ fun Home(open: (String) -> Unit, go: (String) -> Unit) {
 }
 
 @Composable
-fun Inbox(collection: String) {
+fun Inbox(collection: String, openPanel: (() -> Unit)? = null) {
     val uid = auth.currentUser?.uid
     if (uid == null) { Text("سجّل دخول من «حسابي» الأول", Modifier.padding(24.dp)); return }
     val c = LocalContext.current
@@ -424,6 +426,9 @@ fun Inbox(collection: String) {
                 trailingContent = {
                     TextButton({ d.reference.delete().addOnFailureListener { c.toast("تعذر المسح") } }) { Text("🗑️ مسح") }
                 })
+            val about = d.text("title") + d.text("body")
+            if (openPanel != null && ("أوردر" in about || "طلب" in about))
+                Button(openPanel, Modifier.padding(start = 16.dp, bottom = 8.dp)) { Text("➡️ توجه للإدارة") }
             HorizontalDivider()
         }
     }
