@@ -118,8 +118,7 @@ fun CourierAdmin() {
     val c = LocalContext.current
     val app = remember {
         val ctx = FirebaseApp.getInstance().applicationContext
-        FirebaseApp.getApps(ctx).find { it.name == "staff" }
-            ?: FirebaseApp.initializeApp(ctx, FirebaseApp.getInstance().options, "staff")
+        staffApp()
     }
     val staff = remember { FirebaseAuth.getInstance(app) }
     val store = remember { FirebaseFirestore.getInstance(app) }
