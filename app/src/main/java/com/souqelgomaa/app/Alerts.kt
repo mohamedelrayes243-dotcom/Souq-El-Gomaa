@@ -22,7 +22,11 @@ import androidx.compose.ui.platform.LocalContext
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentChange
 
-private fun ring(c: Context, id: String, title: String, body: String) {
+fun ring(c: Context, id: String, title: String, body: String) {
+    // نفس التنبيه ميتكررش
+    val rung = local(c).getStringSet("rung", emptySet()).orEmpty()
+    if (id in rung) return
+    local(c).edit().putStringSet("rung", (rung.toList().takeLast(300) + id).toSet()).apply()
     val manager = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     if (manager.areNotificationsEnabled()) {
         val builder = if (Build.VERSION.SDK_INT >= 26) {
@@ -49,7 +53,7 @@ fun initFirebase(c: Context) {
 }
 
 // بيسمع للإشعارات والرسائل والمحادثات
-fun watchAlerts(c: Context, uid: String): List<ListenerRegistration> {
+fun watchAlerts(c: Context, uid: String?): List<ListenerRegistration> {
     fun watch(query: Query, title: String, wanted: (DocumentSnapshot) -> Boolean): ListenerRegistration {
         var first = true
         return query.addSnapshotListener { s, _ ->
@@ -65,9 +69,17 @@ fun watchAlerts(c: Context, uid: String): List<ListenerRegistration> {
         }
     }
     val unread = { d: DocumentSnapshot -> d.getBoolean("read") != true }
+    // رسائل الجميع بتوصل حتى للزائر
+    val everyone = db.collection("broadcasts").addSnapshotListener { s, _ ->
+        s?.documents?.filter { sentAt(it) > local(c).getLong("since", Long.MAX_VALUE) }?.forEach {
+            val message = it.text("kind") == "messages"
+            if (!(if (message) Prefs.muteMessages else Prefs.muteAlerts)) ring(c, it.id, it.text("title"), it.text("body"))
+        }
+    }
+    if (uid == null) return listOf(everyone)
     val chats = if (uid == ADMIN_ID) db.collection("chats").whereEqualTo("from", "customer")
                 else db.collection("chats").whereEqualTo("userId", uid)
-    return listOf(
+    return listOf(everyone,
         watch(db.collection("notifications").whereEqualTo("userId", uid), "", unread),
         watch(db.collection("messages").whereEqualTo("userId", uid), "✉️ رسالة جديدة", unread),
         watch(chats, "💬 رسالة جديدة") { uid == ADMIN_ID || it.text("from") == "admin" })
@@ -118,7 +130,7 @@ fun SoundAlerts() {
     val staff = uid != null && (userRole == "admin" || isMerchant || isCourier)
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     LaunchedEffect(uid) {
-        if (uid != null && Build.VERSION.SDK_INT >= 33) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+        if (Build.VERSION.SDK_INT >= 33) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
     LaunchedEffect(uid, staff) {
         val service = Intent(c, AlertService::class.java)
@@ -127,7 +139,7 @@ fun SoundAlerts() {
     }
     DisposableEffect(uid, staff) {
         val id = uid
-        val l = if (id == null || staff) emptyList() else watchAlerts(c, id)
+        val l = if (staff) emptyList() else watchAlerts(c, id)
         onDispose { l.forEach { it.remove() } }
     }
 }
