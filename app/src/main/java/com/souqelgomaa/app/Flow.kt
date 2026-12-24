@@ -47,9 +47,17 @@ fun sendOrder(order: Map<String, Any?>, area: String, merchants: List<String>, o
             data["courierPhone"] = courier.text("phone")
         }
         db.collection("orders").add(data).addOnSuccessListener {
-            val details = "${order["code"]} - $area - ${order["total"]} ج.م"
-            courier?.let { notifyUser(it.id, "🔴 أوردر جديد", details) }
-            merchants.forEach { notifyUser(it, "🔴 أوردر جديد", "${order["code"]} - افتح الأوردرات للقبول") }
+            val items = (order["items"] as? List<*>).orEmpty().filterIsInstance<Map<*, *>>()
+            fun names(list: List<Map<*, *>>) = list.joinToString("، ") { "${it["name"]} ×${it["qty"]}" }
+            val details = "${order["code"]} - $area - ${order["total"]} ج.م\n${order["name"]} ${order["phone"]}\n${names(items)}"
+            notifyUser(ADMIN_ID, "🔴 أوردر جديد", details)
+            // لو المنطقة ملهاش مندوب، يوصل لكل المناديب المقبولين
+            if (courier != null) notifyUser(courier.id, "🔴 أوردر جديد", details)
+            else db.collection("couriers").whereEqualTo("status", "approved").get()
+                .addOnSuccessListener { s -> s.documents.forEach { notifyUser(it.id, "🔴 أوردر جديد", details) } }
+            merchants.forEach { m ->
+                notifyUser(m, "🔴 أوردر جديد", "${order["code"]}\n${names(items.filter { it["merchantId"] == m })}\nافتح إدارة التاجر للقبول")
+            }
             ok()
         }.addOnFailureListener { fail() }
     }
