@@ -23,6 +23,7 @@ fun LateOrders(orders: List<DocumentSnapshot>, couriers: List<DocumentSnapshot>)
             late.forEach { o ->
                 key(o.id) {
                     Text("${o.text("code")} — ${o.text("name")} ${o.text("phone")}")
+                    Text("🕒 ${orderDate(o)}")
                     AssignCourier(o, couriers)
                 }
             }
