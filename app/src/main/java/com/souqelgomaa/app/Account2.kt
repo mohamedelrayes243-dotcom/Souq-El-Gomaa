@@ -94,18 +94,12 @@ fun CreateCourier() {
             if (busy) return@Big
             if (name.length < 2 || phone.length < 8 || pass.length < 6) { c.toast("كمّل البيانات"); return@Big }
             busy = true
-            val ctx = FirebaseApp.getInstance().applicationContext
-            val creator = FirebaseApp.getApps(ctx).find { it.name == "creator" }
-                ?: FirebaseApp.initializeApp(ctx, FirebaseApp.getInstance().options, "creator")
-            val make = FirebaseAuth.getInstance(creator)
-            make.createUserWithEmailAndPassword(courierEmail(phone), pass).addOnSuccessListener { r ->
-                val user = r.user!!
-                FirebaseFirestore.getInstance(staffApp()).collection("couriers").document(user.uid).set(mapOf(
-                    "name" to name.trim(), "phone" to phone.trim(), "address" to "", "status" to "approved",
-                    "createdAt" to FieldValue.serverTimestamp()))
-                    .addOnSuccessListener { make.signOut(); busy = false; name = ""; phone = ""; pass = ""; c.toast("اتعمل الحساب") }
-                    .addOnFailureListener { user.delete(); busy = false; c.toast("تعذر الحفظ: ${it.message}") }
-            }.addOnFailureListener { busy = false; c.toast("تعذر: الرقم مسجل قبل كده أو مفيش إنترنت") }
+            createStaffAccount(c, "courier", phone, pass, "couriers", mapOf(
+                "name" to name.trim(), "phone" to phone.trim(), "address" to "", "status" to "approved",
+                "createdAt" to FieldValue.serverTimestamp())) { ok ->
+                busy = false
+                if (ok) { name = ""; phone = ""; pass = "" }
+            }
         }
     }
 }
