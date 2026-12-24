@@ -119,6 +119,7 @@ fun AdminExtra() {
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp)) {
                             Text("${o.text("code")} — ${o.text("total")} ج.م — ${o.text("pay")}")
+                            Text("🕒 ${orderDate(o)}")
                             Text("${o.text("name")} | ${o.text("phone")}\n${o.text("city")} - ${o.text("address")}")
                             if (o.text("landmark").startsWith("http")) TextButton({ c.view(o.text("landmark")) }) { Text("📍 موقع العميل") }
                             Proof(o.text("transferRef"))
@@ -254,6 +255,7 @@ fun AdminScreen() {
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp)) {
                             Text("${o.text("code")} — ${o.text("total")} ج.م")
+                            Text("🕒 ${orderDate(o)}")
                             Text("${o.text("name")} | ${o.text("phone")}")
                             Text("${o.text("city")} - ${o.text("address")}")
                             Text("الدفع: ${o.text("pay")}" + if (o.text("payRef").isNotEmpty()) " — عملية: ${o.text("payRef")} (راجع وصول الفلوس)" else "")
@@ -371,17 +373,7 @@ fun AdminScreen() {
                     CreateMerchant()
                     MerchantTable(data["staff"].orEmpty(), ::fail)
                 }
-                13 -> item {
-                    val sold = mutableMapOf<String, Int>()
-                    orders.filter { it.text("status") !in listOf("cancelled", "returned") }.forEach { o ->
-                        (o.get("items") as? List<*>)?.filterIsInstance<Map<*, *>>()?.forEach {
-                            val name = it["name"].toString()
-                            sold[name] = (sold[name] ?: 0) + (it["qty"]?.toString()?.toIntOrNull() ?: 1)
-                        }
-                    }
-                    Text("الأكثر مبيعًا")
-                    sold.entries.sortedByDescending { it.value }.take(10).forEach { Text("${it.key} × ${it.value}") }
-                }
+                13 -> item { BestSellers(orders) }
             }
             item { OutlinedButton({ auth.signOut(); ok = false }, Modifier.fillMaxWidth()) { Text("خروج المدير") } }
         }
