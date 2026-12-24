@@ -152,10 +152,7 @@ fun Context.toast(t: String) = Toast.makeText(this, t, Toast.LENGTH_SHORT).show(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (FirebaseApp.getApps(this).isEmpty()) FirebaseApp.initializeApp(this, FirebaseOptions.Builder()
-            .setApiKey("AIzaSyA0unzu0q_DXKIdeek-Wy-Ua_hFDRbzbwg")
-            .setApplicationId("1:541725943499:web:d4e8c81179a96a84791d4e")
-            .setProjectId("sharkia-shopping").build())
+        initFirebase(this)
         Store.start(this)
         Prefs.start(this)
         setContent {
