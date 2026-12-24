@@ -35,11 +35,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 const val ADMIN_ID = "yhYwjrlNYQWkO4nFvbBmhHS0E1u1"
-fun staffApp(): FirebaseApp {
-    val ctx = FirebaseApp.getInstance().applicationContext
-    return FirebaseApp.getApps(ctx).find { it.name == "staff" }
-        ?: FirebaseApp.initializeApp(ctx, FirebaseApp.getInstance().options, "staff")
-}
+// دخول واحد: المدير بيستخدم نفس حساب التطبيق
+fun staffApp(): FirebaseApp = FirebaseApp.getInstance()
 
 // عدد المواقف المستنية المدير (بيشتغل بعد دخول المدير)
 @Composable
@@ -236,14 +233,13 @@ fun AdminScreen() {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.horizontalScroll(rememberScrollState())) {
             listOf("الرئيسية", "الطلبات", "المنتجات", "العملاء", "الإشعارات", "إضافة منتج", "طلبات التجار",
-                "الأقسام", "الخصومات", "الإعلانات", "التصميم", "التجار والمناديب", "الشات", "الأكثر مبيعًا", "المطاعم", "الحسابات").forEachIndexed { i, t ->
+                "الأقسام", "الخصومات", "الإعلانات", "التصميم", "🛵 المناديب", "الشات", "الأكثر مبيعًا", "المطاعم", "الحسابات", "🏪 التجار").forEachIndexed { i, t ->
                 FilterChip(tab == i, { tab = i }, { Text(t) }, Modifier.padding(4.dp))
             }
         }
         if (tab == 10) Box(Modifier.weight(1f)) { SouqDesign(auth, db) }
         else if (tab == 12) Box(Modifier.weight(1f)) { ManagerChats(db) }
         else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { LateOrders(orders, data["couriers"].orEmpty()) }
             when (tab) {
                 0 -> item {
                     val valid = orders.filter { it.text("status") !in listOf("cancelled", "returned") }
@@ -367,10 +363,13 @@ fun AdminScreen() {
                 8 -> item { ManagerDiscounts(products) }
                 9 -> item { ManagerAds(auth, db) }
                 11 -> item {
-                    ManagerJoin(data["staff"].orEmpty()) { s, st -> s.reference.update("status", st).addOnFailureListener(::fail) }
                     CreateCourier()
                     CourierTable(data["couriers"].orEmpty(), orders, ::fail)
                     CourierAreas(data["couriers"].orEmpty())
+                }
+                16 -> item {
+                    CreateMerchant()
+                    MerchantTable(data["staff"].orEmpty(), ::fail)
                 }
                 13 -> item {
                     val sold = mutableMapOf<String, Int>()
