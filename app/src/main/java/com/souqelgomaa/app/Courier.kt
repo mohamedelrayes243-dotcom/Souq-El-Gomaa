@@ -24,6 +24,7 @@ private fun OrderCard(o: DocumentSnapshot, actions: @Composable RowScope.() -> U
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
             Text("${o.text("code")} — ${o.text("total")} ج.م")
+            Text("🕒 ${orderDate(o)}")
             Text("العميل: ${o.text("name")} | ${o.text("phone")}")
             Text("${o.text("city")} - ${o.text("address")}")
             Pickups(o)
