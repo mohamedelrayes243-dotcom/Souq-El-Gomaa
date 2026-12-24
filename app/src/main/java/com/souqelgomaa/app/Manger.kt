@@ -44,7 +44,7 @@ fun ConfirmButton(label: String, question: String, action: () -> Unit) {
 
 // جدول بيتسحب يمين وشمال
 @Composable
-private fun Table(head: List<Pair<String, Dp>>, rows: List<List<@Composable () -> Unit>>) {
+fun Table(head: List<Pair<String, Dp>>, rows: List<List<@Composable () -> Unit>>) {
     Column(Modifier.horizontalScroll(rememberScrollState())) {
         Row(Modifier.background(Green)) {
             head.forEach { (t, w) -> Text(t, Modifier.width(w).padding(8.dp), color = Color.White) }
@@ -100,7 +100,7 @@ fun MerchantTable(staff: List<DocumentSnapshot>, fail: (Exception) -> Unit) {
 @Composable
 fun CourierTable(couriers: List<DocumentSnapshot>, orders: List<DocumentSnapshot>, fail: (Exception) -> Unit) {
     Text("🛵 المناديب", fontSize = 20.sp, modifier = Modifier.padding(vertical = 8.dp))
-    val rows = couriers.map { m ->
+    val rows = couriers.sortedByDescending { it.getTimestamp("createdAt")?.seconds ?: 0L }.map { m ->
         val stars: @Composable () -> Unit = {
             Row {
                 (1..5).forEach { s ->
