@@ -32,7 +32,7 @@ private fun SmallBubble(icon: String, place: Modifier, badge: Int, open: () -> U
 // زرار التواصل مع المدير
 @Composable
 fun BoxScope.ChatBubble() {
-    SmallBubble("💬", Modifier.align(Alignment.BottomEnd), unread("messages")) { sheet = "chat" }
+    SmallBubble("💬", Modifier.align(Alignment.BottomEnd), 0) { sheet = "chat" }
 }
 
 // مساعد بسيط: بيدور في المنتجات بالاسم أو الوصف
