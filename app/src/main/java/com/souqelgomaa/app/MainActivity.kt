@@ -234,6 +234,7 @@ fun App() {
                     "notifications", "messages" -> {
                         Text("مرحبًا ${auth.currentUser?.displayName ?: "بيك"} 👋", Modifier.padding(bottom = 8.dp))
                         if (popup == "notifications" && userRole == "admin") AdminAlerts { sheet = null; go("admin_panel") }
+                        if (popup == "notifications" && userRole != "admin") CustomerStrip { sheet = null; go("orders") }
                         val panel = panels.firstOrNull()?.first
                         Inbox(popup, if (popup == "notifications" && panel != null) ({ sheet = null; go(panel) }) else null)
                     }
@@ -352,7 +353,7 @@ fun Header(back: (() -> Unit)?, go: (String) -> Unit, route: String) {
             }
             IconButton({ dark = !dark; Prefs.save() }) { Text(if (dark) "☀️" else "🌙", fontSize = 18.sp) }
             listOf("notifications" to "🔔", "messages" to "✉️").forEach { (r, icon) ->
-                val n = (counts[r] ?: 0) + (news[r] ?: 0) + if (r == "notifications") adminPending() else 0
+                val n = (counts[r] ?: 0) + (news[r] ?: 0)
                 IconButton({ go(r) }) {
                     BadgedBox(badge = { if (n > 0) Badge(containerColor = Color(0xFFD32F2F), contentColor = Color.White) { Text("$n") } }) {
                         Text(icon, fontSize = 18.sp)
@@ -379,7 +380,6 @@ fun Home(open: (String) -> Unit, go: (String) -> Unit) {
     val c = LocalContext.current
     Column {
         if (Config.shows("search")) SouqSearch(q) { q = it }
-        CustomerStrip { go("orders") }
         Grid(Store.products.filter { it.extra["restaurantId"].isNullOrEmpty() }.filter { p ->
             p.name.contains(q.trim(), true) || Store.categories.any { it.id == p.category && it.name.contains(q.trim()) }
         }, open, header = { SouqSections(open, go) }) {
@@ -424,19 +424,26 @@ fun Inbox(collection: String, openPanel: (() -> Unit)? = null) {
     val list = (own + common).sortedByDescending { sentAt(it) }
     if (list.isEmpty()) Text("مفيش حاجة لسه", Modifier.padding(24.dp))
     else Column {
+        TextButton({
+            list.forEach { d -> if (d.reference.parent.id == "broadcasts") Seen.hide(c, d.id) else d.reference.delete() }
+        }) { Text("🗑️ مسح الكل") }
         list.forEach { d ->
-            ListItem(headlineContent = { Text(d.text("title")) },
-                supportingContent = { Text(d.text("body") + "\n" + d.text("date")) },
-                trailingContent = {
-                    TextButton({
-                        if (d.reference.parent.id == "broadcasts") Seen.hide(c, d.id)
-                        else d.reference.delete().addOnFailureListener { c.toast("تعذر المسح") }
-                    }) { Text("🗑️ مسح") }
-                })
-            val about = d.text("title") + d.text("body")
-            if (openPanel != null && ("أوردر" in about || "طلب" in about))
-                Button(openPanel, Modifier.padding(start = 16.dp, bottom = 8.dp)) { Text("➡️ توجه للإدارة") }
-            HorizontalDivider()
+            Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                Column(Modifier.padding(12.dp)) {
+                    Text(d.text("title"), fontSize = 17.sp)
+                    Text(d.text("body"))
+                    if (d.text("date").isNotEmpty()) Text(d.text("date"), fontSize = 11.sp, color = Color.Gray)
+                    Row {
+                        TextButton({
+                            if (d.reference.parent.id == "broadcasts") Seen.hide(c, d.id)
+                            else d.reference.delete().addOnFailureListener { c.toast("تعذر المسح") }
+                        }) { Text("🗑️ مسح") }
+                        val about = d.text("title") + d.text("body")
+                        if (openPanel != null && ("أوردر" in about || "طلب" in about))
+                            TextButton(openPanel) { Text("➡️ توجه للإدارة") }
+                    }
+                }
+            }
         }
     }
 }
