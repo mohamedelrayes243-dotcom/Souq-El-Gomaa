@@ -243,6 +243,7 @@ fun AdminScreen() {
         if (tab == 10) Box(Modifier.weight(1f)) { SouqDesign(auth, db) }
         else if (tab == 12) Box(Modifier.weight(1f)) { ManagerChats(db) }
         else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item { LateOrders(orders, data["couriers"].orEmpty()) }
             when (tab) {
                 0 -> item {
                     val valid = orders.filter { it.text("status") !in listOf("cancelled", "returned") }
