@@ -189,21 +189,16 @@ fun App() {
     val nav = rememberNavController()
     val route = nav.currentBackStackEntryAsState().value?.destination?.route ?: "home"
     WatchRole()
-    val customer = userRole == "customer"
-    val tabs = if (!customer) listOfNotNull(
-        when (userRole) {
-            "admin" -> Triple("admin_panel", "لوحة المدير", "👑")
-            "merchant" -> Triple("merchant", "متجري", "🏪")
-            "courier" -> Triple("courier", "توصيلاتي", "🛵")
-            else -> null
-        }, Triple("settings", "الإعدادات", "⚙️")) else listOf(Triple("home", "الرئيسية", "🏠"), Triple("cats", "الأقسام", "🗂️"),
-        Triple("favs", "المفضلة", "♡"), Triple("cart", "السلة", "🛒"),
-        Triple("settings", "الإعدادات", "⚙️"))
+    val panels = listOfNotNull(
+        if (userRole == "admin") Triple("admin_panel", "الإدارة", "👑") else null,
+        if (isMerchant) Triple("merchant", "إدارة التاجر", "🏪") else null,
+        if (isCourier) Triple("courier", "المندوب", "🛵") else null)
+    val tabs = listOf(Triple("home", "الرئيسية", "🏠"), Triple("cats", "الأقسام", "🗂️"),
+        Triple("favs", "المفضلة", "♡"), Triple("cart", "السلة", "🛒")) + panels +
+        Triple("settings", "الإعدادات", "⚙️")
     val c = LocalContext.current
     fun go(r: String) {
         if (r.startsWith("http") || r.startsWith("tel:")) c.view(r)
-        else if (!customer && r in listOf("home", "cats", "all", "food", "cart", "favs", "orders"))
-            nav.navigate(homeFor(userRole)) { popUpTo(0) }
         else if (r in listOf("cart", "favs", "orders", "notifications", "messages", "admin")) sheet = r
         else if (r == "home") { nav.popBackStack("home", false) }
         else nav.navigate(r) { popUpTo("home"); launchSingleTop = true }
@@ -216,7 +211,7 @@ fun App() {
         },
         bottomBar = {
             NavigationBar {
-                tabs.filter { !customer || it.first == "settings" || Config.shows("tab:${it.first}") }.forEach { (r, baseLabel, baseIcon) ->
+                tabs.filter { it.first == "settings" || it in panels || Config.shows("tab:${it.first}") }.forEach { (r, baseLabel, baseIcon) ->
                     val label = Config.t("tab:$r", baseLabel)
                     val icon = Config.t("icon:tab:$r", baseIcon)
                     val count = if (r == "cart") Store.cart.size else if (r == "favs") Store.favs.size else 0
@@ -239,6 +234,7 @@ fun App() {
                     }
                     "notifications", "messages" -> {
                         Text("مرحبًا ${auth.currentUser?.displayName ?: "بيك"} 👋", Modifier.padding(bottom = 8.dp))
+                        if (popup == "notifications" && userRole == "admin") AdminAlerts { sheet = null; go("admin_panel") }
                         Inbox(popup)
                     }
                     else -> if (p != null) Details(p)
@@ -262,13 +258,11 @@ fun App() {
                 }
             }
         }
-        LaunchedEffect(userRole) {
-            if (userRole != "loading") {
-                sheet = null
-                kotlinx.coroutines.yield()
-                if (nav.currentDestination?.route != "me" || userRole != "customer")
-                    nav.navigate(homeFor(userRole)) { popUpTo(0) }
-            }
+        // لو خرج من حسابه وهو جوه صفحة إدارة يرجع للمتجر
+        LaunchedEffect(userRole, isMerchant, isCourier) {
+            kotlinx.coroutines.delay(1500)
+            val current = nav.currentDestination?.route
+            if ((current == "admin_panel" && userRole != "admin")) nav.popBackStack("home", false)
         }
         NavHost(nav, "home", Modifier.padding(pad)) {
             val open = { id: String -> sheet = "product:$id" }
@@ -355,7 +349,7 @@ fun Header(back: (() -> Unit)?, go: (String) -> Unit, route: String) {
             }
             IconButton({ dark = !dark; Prefs.save() }) { Text(if (dark) "☀️" else "🌙", fontSize = 18.sp) }
             listOf("notifications" to "🔔", "messages" to "✉️").forEach { (r, icon) ->
-                val n = counts[r] ?: 0
+                val n = (counts[r] ?: 0) + if (r == "notifications") adminPending() else 0
                 IconButton({ go(r) }) {
                     BadgedBox(badge = { if (n > 0) Badge(containerColor = Color(0xFFD32F2F), contentColor = Color.White) { Text("$n") } }) {
                         Text(icon, fontSize = 18.sp)
@@ -578,7 +572,7 @@ fun Account(guest: () -> Unit, orders: () -> Unit) {
         AsyncImage(Config.logo, "الشعار", Modifier.height(110.dp).fillMaxWidth())
         if (user == null) {
             Text("أهلاً بك، اختر طريقة المتابعة")
-            Field(email, "البريد الإلكتروني") { email = it }
+            Field(email, if (register) "البريد الإلكتروني" else "البريد أو رقم الموبايل") { email = it }
             OutlinedTextField(pass, { pass = it }, Modifier.fillMaxWidth(), label = { Text("كلمة المرور") },
                 visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
             if (register) {
@@ -590,9 +584,14 @@ fun Account(guest: () -> Unit, orders: () -> Unit) {
                 if (email.isBlank() || pass.length < 6 || (register && name.length < 2)) c.toast("كمّل البيانات (كلمة المرور 6 على الأقل)")
                 else {
                     busy = true
-                    val task = if (register) auth.createUserWithEmailAndPassword(email.trim(), pass)
-                               else auth.signInWithEmailAndPassword(email.trim(), pass)
-                    task.addOnCompleteListener { done(it) }
+                    val id = email.trim()
+                    if (register) auth.createUserWithEmailAndPassword(id, pass).addOnCompleteListener { done(it) }
+                    else if ("@" in id) auth.signInWithEmailAndPassword(id, pass).addOnCompleteListener { done(it) }
+                    // رقم موبايل: حساب مندوب أو تاجر
+                    else auth.signInWithEmailAndPassword(staffEmail("courier", id), pass).addOnCompleteListener { first ->
+                        if (first.isSuccessful) done(first)
+                        else auth.signInWithEmailAndPassword(staffEmail("merchant", id), pass).addOnCompleteListener { done(it) }
+                    }
                 }
             }, Modifier.fillMaxWidth(), enabled = !busy) { Text(if (register) "إنشاء الحساب" else "تسجيل الدخول") }
             OutlinedButton({ register = !register }, Modifier.fillMaxWidth()) {
