@@ -19,6 +19,8 @@ import com.google.firebase.firestore.FirebaseFirestore
 
 private val OPEN = listOf("pending", "confirmed", "preparing", "ready")
 
+private fun at(o: DocumentSnapshot) = o.getTimestamp("createdAt")?.toDate()?.time ?: Long.MAX_VALUE
+
 @Composable
 private fun OrderCard(o: DocumentSnapshot, actions: @Composable RowScope.() -> Unit) {
     Card(Modifier.fillMaxWidth()) {
@@ -74,7 +76,9 @@ fun CourierScreen() {
     LazyColumn(contentPadding = PaddingValues(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { Text("أوردرات متاحة") }
         val areas = (doc.get("areas") as? List<*>).orEmpty()
-        items(open.filter { it.text("courierId").isEmpty() && (it.text("area").isEmpty() || it.text("area") in areas) }, key = { it.id }) { o ->
+        // مناطقي الأول، وجوه كل مجموعة الأحدث فوق
+        items(open.filter { it.text("courierId").isEmpty() }
+            .sortedWith(compareBy<DocumentSnapshot> { it.text("area") !in areas }.thenByDescending { at(it) }), key = { it.id }) { o ->
             OrderCard(o) {
                 val claim = o.text("claimId")
                 if (claim.isEmpty()) TextButton({
@@ -85,7 +89,18 @@ fun CourierScreen() {
             }
         }
         item { Text("أوردراتي") }
-        items(mine, key = { "m" + it.id }) { o ->
+        item {
+            val status = mapOf("pending" to "مستني", "confirmed" to "مؤكد", "preparing" to "بيتجهز", "ready" to "جاهز",
+                "shipped" to "في الطريق", "delivered" to "اتسلم", "cancelled" to "ملغي")
+            fun cell(t: String): @Composable () -> Unit = { Text(t) }
+            Table(listOf("التاريخ" to 170.dp, "الطلب" to 170.dp, "العميل" to 100.dp, "المنطقة" to 110.dp,
+                "المبلغ" to 80.dp, "الحالة" to 90.dp),
+                mine.sortedByDescending { at(it) }.map<DocumentSnapshot, List<@Composable () -> Unit>> { o ->
+                    listOf(cell(orderDate(o)), cell(o.text("code")), cell(o.text("name")), cell(o.text("area")),
+                        cell(o.text("total")), cell(status[o.text("status")] ?: o.text("status")))
+                })
+        }
+        items(mine.sortedByDescending { at(it) }, key = { "m" + it.id }) { o ->
             OrderCard(o) {
                 val status = o.text("status")
                 fun move(next: String, title: String) {
