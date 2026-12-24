@@ -120,15 +120,26 @@ fun HomeOfferRequest(r: DocumentSnapshot, auth: FirebaseAuth, store: FirebaseFir
     }
 }
 
-// داشبورد صغيرة للعميل في الرئيسية
+// طلبات العميل الشغالة، بتظهر جوه الإشعارات
 @Composable
 fun CustomerStrip(open: () -> Unit) {
     val uid = auth.currentUser?.uid ?: return
+    val c = LocalContext.current
     val orders = liveDocs("cs$uid") { db.collection("orders").whereEqualTo("userId", uid) }
-    val o = orders.filter { it.text("status") !in listOf("delivered", "cancelled") }.maxByOrNull { it.text("code") } ?: return
-    val state = mapOf("pending" to "⏳ مستني القبول", "preparing" to "👨‍🍳 اتقبل وبيتجهز", "ready" to "✅ جاهز",
-        "shipped" to "🚚 في الطريق ليك")[o.text("status")] ?: ar(o.text("status"))
-    Card(Modifier.fillMaxWidth().padding(6.dp)) {
-        TextButton(open, Modifier.fillMaxWidth()) { Text("طلبك ${o.text("code")}: $state") }
-    }
+    val state = mapOf("pending" to "⏳ مستني القبول", "confirmed" to "✅ اتأكد", "preparing" to "👨‍🍳 اتقبل وبيتجهز",
+        "ready" to "✅ جاهز", "shipped" to "🚚 في الطريق ليك")
+    orders.filter { it.text("status") !in listOf("delivered", "cancelled", "returned") &&
+        "order_${it.id}_${it.text("status")}" !in Seen.hidden }
+        .sortedByDescending { it.text("code") }.forEach { o ->
+            Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                Column(Modifier.padding(10.dp)) {
+                    Text("📦 طلبك ${o.text("code")}: ${state[o.text("status")] ?: ar(o.text("status"))}")
+                    Text("🕒 ${orderDate(o)} — ${o.text("total")} ج.م")
+                    Row {
+                        TextButton(open) { Text("التفاصيل") }
+                        TextButton({ Seen.hide(c, "order_${o.id}_${o.text("status")}") }) { Text("🗑️ مسح") }
+                    }
+                }
+            }
+        }
 }
