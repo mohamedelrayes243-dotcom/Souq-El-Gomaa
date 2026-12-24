@@ -155,6 +155,7 @@ class MainActivity : ComponentActivity() {
         initFirebase(this)
         Store.start(this)
         Prefs.start(this)
+        scheduleAlerts(this)
         setContent {
             val colors = if (dark) darkColorScheme(primary = Color(0xFF4FCB9F))
                          else lightColorScheme(primary = Green, background = Color(0xFFF4F7F5), surfaceVariant = Color.White, surfaceContainer = Color.White)
@@ -333,6 +334,9 @@ fun Header(back: (() -> Unit)?, go: (String) -> Unit, route: String) {
         }
         onDispose { l.forEach { it.remove() } }
     }
+    val news = listOf("notifications", "messages").associateWith { kind ->
+        broadcasts(kind).count { sentAt(it) > (Seen.at[kind] ?: 0L) }
+    }
     val name = user?.displayName.orEmpty().ifBlank { user?.email?.substringBefore("@") ?: "حسابي" }
     Column(Modifier.fillMaxWidth().background(Green).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -348,7 +352,7 @@ fun Header(back: (() -> Unit)?, go: (String) -> Unit, route: String) {
             }
             IconButton({ dark = !dark; Prefs.save() }) { Text(if (dark) "☀️" else "🌙", fontSize = 18.sp) }
             listOf("notifications" to "🔔", "messages" to "✉️").forEach { (r, icon) ->
-                val n = (counts[r] ?: 0) + if (r == "notifications") adminPending() else 0
+                val n = (counts[r] ?: 0) + (news[r] ?: 0) + if (r == "notifications") adminPending() else 0
                 IconButton({ go(r) }) {
                     BadgedBox(badge = { if (n > 0) Badge(containerColor = Color(0xFFD32F2F), contentColor = Color.White) { Text("$n") } }) {
                         Text(icon, fontSize = 18.sp)
@@ -402,26 +406,32 @@ fun Home(open: (String) -> Unit, go: (String) -> Unit) {
 @Composable
 fun Inbox(collection: String, openPanel: (() -> Unit)? = null) {
     val uid = auth.currentUser?.uid
-    if (uid == null) { Text("سجّل دخول من «حسابي» الأول", Modifier.padding(24.dp)); return }
     val c = LocalContext.current
-    var list by remember(collection) { mutableStateOf(listOf<DocumentSnapshot>()) }
-    DisposableEffect(collection) {
-        val l = db.collection(collection).whereEqualTo("userId", uid).addSnapshotListener { s, _ ->
+    var own by remember(collection, uid) { mutableStateOf(listOf<DocumentSnapshot>()) }
+    DisposableEffect(collection, uid) {
+        val l = if (uid == null) null else db.collection(collection).whereEqualTo("userId", uid).addSnapshotListener { s, _ ->
             if (s != null) {
-                list = s.documents.sortedByDescending { it.getTimestamp("createdAt")?.seconds ?: 0L }
+                own = s.documents
                 // فتح القائمة يعتبرها مقروءة فيختفي العداد الأحمر
                 s.documents.filter { it.getBoolean("read") != true }.forEach { it.reference.update("read", true) }
             }
         }
-        onDispose { l.remove() }
+        onDispose { l?.remove() }
     }
+    val common = broadcasts(collection)
+    val newest = common.maxOfOrNull { sentAt(it) } ?: 0L
+    LaunchedEffect(newest) { Seen.mark(c, collection, newest) }
+    val list = (own + common).sortedByDescending { sentAt(it) }
     if (list.isEmpty()) Text("مفيش حاجة لسه", Modifier.padding(24.dp))
     else Column {
         list.forEach { d ->
             ListItem(headlineContent = { Text(d.text("title")) },
                 supportingContent = { Text(d.text("body") + "\n" + d.text("date")) },
                 trailingContent = {
-                    TextButton({ d.reference.delete().addOnFailureListener { c.toast("تعذر المسح") } }) { Text("🗑️ مسح") }
+                    TextButton({
+                        if (d.reference.parent.id == "broadcasts") Seen.hide(c, d.id)
+                        else d.reference.delete().addOnFailureListener { c.toast("تعذر المسح") }
+                    }) { Text("🗑️ مسح") }
                 })
             val about = d.text("title") + d.text("body")
             if (openPanel != null && ("أوردر" in about || "طلب" in about))
