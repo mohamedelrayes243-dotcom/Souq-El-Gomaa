@@ -81,21 +81,20 @@ fun ManagerCustomers(customers: List<DocumentSnapshot>, staff: List<DocumentSnap
 }
 
 @Composable
-fun ManagerJoin(staff: List<DocumentSnapshot>, set: (DocumentSnapshot, String) -> Unit) {
-    val rows = staff.sortedBy { it.text("status") != "pending" }.map { s ->
-        val state = mapOf("pending" to "⏳ مستني", "approved" to "✅ مقبول", "rejected" to "⛔ مرفوض")[s.text("status")].orEmpty()
+fun MerchantTable(staff: List<DocumentSnapshot>, fail: (Exception) -> Unit) {
+    Text("🏪 التجار", fontSize = 20.sp, modifier = Modifier.padding(vertical = 8.dp))
+    val rows = staff.filter { it.text("role") == "merchant" }.sortedBy { it.text("status") != "pending" }.map { s ->
+        val state = mapOf("pending" to "⏳ مستني", "approved" to "✅ شغال", "rejected" to "⛔ موقوف")[s.text("status")].orEmpty()
         val actions: @Composable () -> Unit = {
             Row {
-                if (s.text("status") != "approved") TextButton({ set(s, "approved") }) { Text("موافقة") }
-                if (s.text("status") != "rejected") TextButton({ set(s, "rejected") }) {
-                    Text(if (s.text("status") == "approved") "إيقاف" else "رفض", color = Red)
-                }
+                if (s.text("status") != "approved") TextButton({ s.reference.update("status", "approved").addOnFailureListener(fail) }) { Text("تفعيل") }
+                if (s.text("status") != "rejected") TextButton({ s.reference.update("status", "rejected").addOnFailureListener(fail) }) { Text("إيقاف") }
+                ConfirmButton("🗑️ مسح", "تمسح بيانات التاجر ${s.text("name")}؟") { s.reference.delete().addOnFailureListener(fail) }
             }
         }
-        listOf(cell(if (s.text("role") == "merchant") "تاجر" else "مندوب"), cell(s.text("name")),
-            cell(s.text("phone")), cell(state), actions)
+        listOf(cell(s.text("name")), cell(s.text("storeName")), cell(s.text("phone")), cell(state), actions)
     }
-    Table(listOf("النوع" to 70.dp, "الاسم" to 120.dp, "التليفون" to 120.dp, "الحالة" to 90.dp, "الإجراء" to 180.dp), rows)
+    Table(listOf("الاسم" to 110.dp, "المتجر" to 110.dp, "التليفون" to 120.dp, "الحالة" to 90.dp, "الإجراء" to 260.dp), rows)
 }
 
 @Composable
@@ -117,13 +116,14 @@ fun CourierTable(couriers: List<DocumentSnapshot>, orders: List<DocumentSnapshot
                 if (m.text("status") != "rejected") TextButton({ m.reference.update("status", "rejected").addOnFailureListener(fail) }) {
                     Text(if (m.text("status") == "approved") "إيقاف" else "رفض", color = Red)
                 }
+                ConfirmButton("🗑️ مسح", "تمسح بيانات المندوب ${m.text("name")}؟") { m.reference.delete().addOnFailureListener(fail) }
             }
         }
         listOf(cell(m.text("name")), cell(m.text("phone")), cell(m.text("address")),
             cell("${orders.count { it.text("courierId") == m.id }}"), stars, actions)
     }
     Table(listOf("الاسم" to 110.dp, "الرقم" to 120.dp, "العنوان" to 150.dp, "الطلبات" to 70.dp,
-        "تقييم المدير" to 150.dp, "الإجراء" to 170.dp), rows)
+        "تقييم المدير" to 150.dp, "الإجراء" to 260.dp), rows)
 }
 
 @Composable
