@@ -25,6 +25,10 @@ object Seen {
     fun mark(c: Context, kind: String, time: Long) {
         if (time > (at[kind] ?: 0L)) { at[kind] = time; local(c).edit().putLong("seen_$kind", time).apply() }
     }
+    fun unhide(c: Context, id: String) {
+        hidden = hidden - id
+        local(c).edit().putStringSet("hidden", hidden).apply()
+    }
     fun hide(c: Context, id: String) {
         hidden = hidden + id
         local(c).edit().putStringSet("hidden", hidden).apply()
