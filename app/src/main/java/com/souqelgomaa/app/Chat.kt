@@ -32,7 +32,7 @@ private fun time(d: DocumentSnapshot) = d.getTimestamp("createdAt")?.toDate()?.t
 fun lastMessage(thread: List<DocumentSnapshot>) = thread.maxByOrNull(::time)!!
 
 @Composable
-fun SouqSearch(value: String, onChange: (String) -> Unit) {
+fun SouqSearch(value: String, hint: String = "ابحث في متجرك", onChange: (String) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         BasicTextField(value, onChange, Modifier.weight(1f), singleLine = true,
             textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
@@ -40,7 +40,7 @@ fun SouqSearch(value: String, onChange: (String) -> Unit) {
             decorationBox = { field ->
                 Box(Modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
                     .padding(horizontal = 14.dp), Alignment.CenterStart) {
-                    if (value.isEmpty()) Text("🔍 ابحث في متجرك", fontSize = 13.sp, color = Color.Gray)
+                    if (value.isEmpty()) Text("🔍 $hint", fontSize = 13.sp, color = Color.Gray)
                     field()
                 }
             })
