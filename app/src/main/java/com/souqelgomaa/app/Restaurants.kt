@@ -50,7 +50,7 @@ fun RestaurantsScreen(open: (String) -> Unit) {
         }
         Text(current.text("name"), Modifier.padding(horizontal = 12.dp), fontSize = 22.sp)
         Text("📍 ${current.text("address")}", Modifier.padding(horizontal = 12.dp))
-        Grid(Store.products.filter { it.extra["restaurantId"] == current.id }, open)
+        key(current.id) { ProductList(Store.products.filter { it.extra["restaurantId"] == current.id }, open) }
     }
 }
 
