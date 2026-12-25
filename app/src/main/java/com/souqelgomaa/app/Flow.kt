@@ -49,7 +49,7 @@ fun orderDetails(order: Map<String, Any?>, area: String): String {
     val items = (order["items"] as? List<*>).orEmpty().filterIsInstance<Map<*, *>>()
     val when_ = java.text.SimpleDateFormat("yyyy/MM/dd - hh:mm a", java.util.Locale("ar", "EG")).format(java.util.Date())
     return "رقم الطلب: ${order["code"]}\n🕒 $when_\nالعميل: ${order["name"]}\nالموبايل: ${order["phone"]}\n" +
-        "المنطقة: $area\nالعنوان: ${order["governorate"]} - ${order["city"]} - ${order["address"]}\n" +
+        (if (area.isEmpty()) "" else "المنطقة: $area\n") + "العنوان: ${order["governorate"]} - ${order["city"]} - ${order["address"]}\n" +
         (order["landmark"]?.toString().orEmpty().let { if (it.isBlank()) "" else "الموقع: $it\n" }) +
         items.joinToString("\n") { "• ${it["name"]} ×${it["qty"]} — ${it["price"]} ج.م" } +
         "\nالتوصيل: ${order["deliveryFee"]} ج.م\nالإجمالي: ${order["total"]} ج.م\nالدفع: ${order["pay"]}"
@@ -60,6 +60,7 @@ fun sendOrder(order: Map<String, Any?>, area: String, merchants: List<String>, o
     fun save(courier: DocumentSnapshot?) {
         val data = order.toMutableMap()
         data["area"] = area
+        data["courierId"] = ""
         data["merchantIds"] = merchants
         if (courier != null) {
             data["courierId"] = courier.id
@@ -80,6 +81,7 @@ fun sendOrder(order: Map<String, Any?>, area: String, merchants: List<String>, o
             ok()
         }.addOnFailureListener { fail() }
     }
+    if (area.isEmpty()) { save(null); return }
     db.collection("couriers").whereArrayContains("areas", area).get()
         .addOnSuccessListener { s -> save(s.documents.firstOrNull { it.text("status") == "approved" }) }
         .addOnFailureListener { save(null) }
