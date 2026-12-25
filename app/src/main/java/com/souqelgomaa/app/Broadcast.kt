@@ -58,12 +58,19 @@ class AlertJob : JobService() {
         if (uid != null) listOf("notifications", "messages").forEach {
             tasks.add(db.collection(it).whereEqualTo("userId", uid).get())
         }
+        if (uid != null) tasks.add((if (uid == ADMIN_ID) db.collection("chats").whereEqualTo("from", "customer")
+            else db.collection("chats").whereEqualTo("userId", uid)).get())
         Tasks.whenAllComplete(tasks).addOnCompleteListener {
             tasks.filter { it.isSuccessful }.flatMap { (it.result as QuerySnapshot).documents }
                 .filter { sentAt(it) > since && it.getBoolean("read") != true }
                 .forEach { d ->
-                    val message = d.reference.parent.id == "messages" || d.text("kind") == "messages"
-                    if (!(if (message) Prefs.muteMessages else Prefs.muteAlerts)) ring(this, d.id, d.text("title"), d.text("body"))
+                    if (d.reference.parent.id == "chats") {
+                        if (!Prefs.muteMessages && (uid == ADMIN_ID || d.text("from") == "admin"))
+                            ring(this, d.id, "💬 رسالة جديدة", d.text("text"), "chat")
+                    } else {
+                        val message = d.reference.parent.id == "messages" || d.text("kind") == "messages"
+                        if (!(if (message) Prefs.muteMessages else Prefs.muteAlerts)) ring(this, d.id, d.text("title"), d.text("body"))
+                    }
                 }
             if (tasks.all { it.isSuccessful }) local(this).edit().putLong("since", now).apply()
             jobFinished(params, false)
