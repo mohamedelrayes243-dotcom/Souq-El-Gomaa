@@ -76,7 +76,8 @@ data class Product(val id: String, val name: String, val image: String, val cate
                    val merchantId: String = "",
                    val offerRate: Double? = null,
                    val unit: String = "",
-                   val sizes: List<Pair<Double, Double>> = emptyList())
+                   val sizes: List<Pair<Double, Double>> = emptyList(),
+                   val createdAt: Long = 0L)
 data class Category(val id: String, val name: String, val icon: String, val parent: String, val image: String = "")
 
 fun DocumentSnapshot.num(k: String) = get(k)?.toString()?.toDoubleOrNull() ?: 0.0
@@ -95,7 +96,8 @@ fun product(d: DocumentSnapshot): Product {
         d.text("categoryId"), d.text("description"), price, Math.round(sale.coerceIn(0.0, maxOf(price, 0.0)) * 100) / 100.0,
         listOf("categoryName", "brand", "rating", "stock", "specifications", "details", "restaurantId").associateWith { d.text(it) }, d.text("merchantId"),
         d.get("offerRate")?.toString()?.toDoubleOrNull()?.takeIf { d.getTimestamp("offerEndAt")?.toDate()?.after(now) == true },
-        d.text("unit"), readSizes(d.get("sizes")))
+        d.text("unit"), readSizes(d.get("sizes")),
+        (d.get("createdAt") as? com.google.firebase.Timestamp)?.seconds ?: 0L)
 }
 
 object Store {
@@ -260,7 +262,7 @@ fun App() {
                 Box(Modifier.fillMaxWidth().fillMaxHeight(if (name == "admin") 0.65f else 0.85f)) {
                     fun move(r: String) { sheet = null; go(r) }
                     when {
-                        name == "favs" -> Grid(Store.products.filter { it.id in Store.favs }, { sheet = "product:$it" })
+                        name == "favs" -> ProductList(Store.products.filter { it.id in Store.favs }, { sheet = "product:$it" })
                         name == "orders" -> Orders { move("all") }
                         else -> Column(Modifier.padding(16.dp)) {
                             Text("الإدارة", fontSize = 22.sp)
@@ -283,6 +285,12 @@ fun App() {
             val open = { id: String -> sheet = "product:$id" }
             composable("home") { Home(open) { go(it) } }
             composable("cats") {
+                var q by remember { mutableStateOf("") }
+                val sold = popularity()
+                Column {
+                SouqSearch(q) { q = it }
+                if (q.isNotBlank()) Grid(byDemand(Store.products.filter { inStore(it) && productMatches(q, it) }, sold), open)
+                else
                 LazyVerticalGrid(GridCells.Fixed(2), contentPadding = PaddingValues(8.dp)) {
                     item(span = { GridItemSpan(maxLineSpan) }) { Big("🛍️ كل المنتجات") { nav.navigate("all") } }
                     items(Store.categories) { c ->
@@ -295,13 +303,14 @@ fun App() {
                         }
                     }
                 }
+                }
             }
             composable("cat/{id}") { e ->
                 val id = e.arguments?.getString("id")
                 val ids = Store.categories.filter { it.parent == id }.map { it.id } + id
-                Grid(Store.products.filter { it.category in ids }, open)
+                ProductList(Store.products.filter { it.category in ids }, open)
             }
-            composable("all") { Grid(Store.products.filter { it.extra["restaurantId"].isNullOrEmpty() }, open) }
+            composable("all") { ProductList(Store.products.filter(::inStore), open) }
             composable("admin_panel") { AdminScreen() }
             composable("courier") { CourierScreen() }
             composable("merchant") { MerchantScreen { go("me") } }
@@ -309,7 +318,7 @@ fun App() {
             composable("food") { RestaurantsScreen(open) }
             composable("notifications") { Inbox("notifications") }
             composable("messages") { Inbox("messages") }
-            composable("favs") { Grid(Store.products.filter { it.id in Store.favs }, open) }
+            composable("favs") { ProductList(Store.products.filter { it.id in Store.favs }, open) }
             composable("product/{id}") { e ->
                 Store.products.find { it.id == e.arguments?.getString("id") }?.let { Details(it) }
             }
@@ -390,22 +399,8 @@ fun Header(back: (() -> Unit)?, go: (String) -> Unit, route: String) {
 
 @Composable
 fun Home(open: (String) -> Unit, go: (String) -> Unit) {
-    var q by remember { mutableStateOf("") }
     val c = LocalContext.current
-    var sold by remember { mutableStateOf(mapOf<String, Double>()) }
-    DisposableEffect(Unit) {
-        val l = db.collection("settings").document("popular").addSnapshotListener { s, _ ->
-            sold = (s?.get("sold") as? Map<*, *>)?.entries?.associate { "${it.key}" to (it.value.toString().toDoubleOrNull() ?: 0.0) }.orEmpty()
-        }
-        onDispose { l.remove() }
-    }
-    Column {
-        if (Config.shows("search")) SouqSearch(q) { q = it }
-        Grid(Store.products.filter { it.extra["restaurantId"].isNullOrEmpty() }.filter { p ->
-            p.name.contains(q.trim(), true) || Store.categories.any { it.id == p.category && it.name.contains(q.trim()) }
-        }.sortedWith(compareByDescending<Product> { sold[it.id] ?: 0.0 }
-            .thenByDescending { it.extra["rating"]?.toDoubleOrNull() ?: 0.0 })
-            .let { if (q.isBlank()) it.take(20) else it }, open, header = { SouqSections(open, go) }) {
+    ProductList(Store.products.filter(::inStore), open, header = { SouqSections(open, go) }, search = Config.shows("search")) {
             var about by remember { mutableStateOf(false) }
             if (about) AlertDialog(onDismissRequest = { about = false }, title = { Text("عن المتجر") },
                 text = { Text(Config.about) },
@@ -422,7 +417,6 @@ fun Home(open: (String) -> Unit, go: (String) -> Unit) {
                 Big("عن المتجر") { about = true }
                 Text(Config.t("copyright", "© 2026 Souq El Gomaa — سوق الجمعة"), color = Color.White)
             }
-        }
     }
 }
 
@@ -737,6 +731,7 @@ fun Checkout(done: () -> Unit) {
 fun Orders(shop: () -> Unit) {
     if (auth.currentUser == null) { Text("سجّل دخول من «حسابي» عشان تشوف طلباتك", Modifier.padding(24.dp)); return }
     var list by remember { mutableStateOf(listOf<DocumentSnapshot>()) }
+    var q by remember { mutableStateOf("") }
     DisposableEffect(Unit) {
         val l = db.collection("orders").whereEqualTo("userId", auth.currentUser?.uid)
             .addSnapshotListener { s, _ -> if (s != null) list = s.documents.sortedByDescending { it.text("code") } }
@@ -748,13 +743,17 @@ fun Orders(shop: () -> Unit) {
         Big("اذهب للتسوق") { shop() }
     }
     else LazyColumn {
-        item { Big("➕ إضافة طلب جديد") { shop() } }
-        items(list) { o ->
+        item {
+            SouqSearch(q, "ابحث برقم الطلب أو المنتج") { q = it }
+            Big("➕ إضافة طلب جديد") { shop() }
+        }
+        items(list.filter { o -> matches(q, o.text("code"), (o.get("items") as? List<*>).orEmpty()
+            .filterIsInstance<Map<*, *>>().joinToString(" ") { "${it["name"]}" }) }, key = { it.id }) { o ->
             var show by remember { mutableStateOf(false) }
             val steps = listOf("pending" to "تم الطلب", "confirmed" to "تم التأكيد", "preparing" to "التاجر بيجهزه",
                 "ready" to "الأوردر جاهز عند التاجر", "shipped" to "المندوب استلمه وفي الطريق", "delivered" to "تم التسليم")
             val at = steps.indexOfFirst { it.first == o.text("status") }
-            val label = if (at >= 0) steps[at].second else if (o.text("status") == "cancelled") "ملغي" else if (o.text("status") == "failed") "تعذر التسليم" else o.text("status")
+            val label = if (at >= 0) steps[at].second else if (o.text("status") == "cancelled") "ملغي" else if (o.text("status") == "failed") "تعذر التسليم" else if (o.text("status") == "returned") "مرتجع" else o.text("status")
             Card(Modifier.fillMaxWidth().padding(8.dp).clickable { show = !show }) {
                 Column(Modifier.padding(14.dp)) {
                     Text("${o.text("code")} — ${o.text("total")} ج.م")
