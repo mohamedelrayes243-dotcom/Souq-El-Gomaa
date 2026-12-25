@@ -22,7 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentChange
 
-fun ring(c: Context, id: String, title: String, body: String) {
+fun ring(c: Context, id: String, title: String, body: String, target: String = "notifications") {
     // نفس التنبيه ميتكررش
     val rung = local(c).getStringSet("rung", emptySet()).orEmpty()
     if (id in rung) return
@@ -34,11 +34,12 @@ fun ring(c: Context, id: String, title: String, body: String) {
             android.app.Notification.Builder(c, "orders")
         } else @Suppress("DEPRECATION") android.app.Notification.Builder(c)
             .setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))
-        val open = PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
+        val open = PendingIntent.getActivity(c, id.hashCode(), Intent(c, MainActivity::class.java)
+            .putExtra("open", target).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         manager.notify(id.hashCode(), builder.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title)
             .setContentText(body).setStyle(android.app.Notification.BigTextStyle().bigText(body))
-            .setContentIntent(open).setAutoCancel(true).build())
+            .setContentIntent(open).setAutoCancel(true).setVisibility(android.app.Notification.VISIBILITY_PUBLIC).build())
     } else {
         RingtoneManager.getRingtone(c, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))?.play()
         c.toast(title)
@@ -54,24 +55,30 @@ fun initFirebase(c: Context) {
 
 // بيسمع للإشعارات والرسائل والمحادثات
 fun watchAlerts(c: Context, uid: String?): List<ListenerRegistration> {
-    fun watch(query: Query, title: String, wanted: (DocumentSnapshot) -> Boolean): ListenerRegistration {
-        var first = true
-        return query.addSnapshotListener { s, _ ->
-            if (s == null) return@addSnapshotListener
-            if (!first) s.documentChanges.filter { it.type == DocumentChange.Type.ADDED && wanted(it.document) }.take(3).forEach {
-                val d = it.document
-                val message = title != ""
-                if (!(if (message) Prefs.muteMessages else Prefs.muteAlerts))
-                    ring(c, d.id, if (message) title else d.text("title"), d.text(if (d.contains("text")) "text" else "body"))
-            }
-            // أول قراءة من السيرفر هي القديم، متعملش صوت ليها
-            if (!s.metadata.isFromCache) first = false
+    // أي حاجة وصلت بعد آخر فحص تطلع، حتى لو التطبيق كان مقفول
+    fun since() = local(c).getLong("since", System.currentTimeMillis()) - 120_000
+    fun watch(query: Query, title: String, target: String, wanted: (DocumentSnapshot) -> Boolean) =
+        query.addSnapshotListener { s, _ ->
+            s?.documentChanges?.filter { it.type != DocumentChange.Type.REMOVED }?.map { it.document }
+                ?.filter { sentAt(it) > since() && wanted(it) }?.forEach { d ->
+                    val message = title != ""
+                    if (!(if (message) Prefs.muteMessages else Prefs.muteAlerts))
+                        ring(c, d.id, if (message) title else d.text("title"),
+                            d.text(if (d.contains("text")) "text" else "body"), target)
+                }
+        }
+    // رسائل العملاء لخدمة العملاء
+    fun support() = db.collection("support_chats").whereEqualTo("lastFrom", "customer").addSnapshotListener { s, _ ->
+        s?.documents?.forEach {
+            val at = it.getTimestamp("updatedAt")?.toDate()?.time ?: 0L
+            if (at > since() && it.num("unreadSupport") > 0 && !Prefs.muteMessages)
+                ring(c, "sup_${it.id}_$at", "🎧 ${it.text("customerName")}", it.text("last"), "support_panel")
         }
     }
     val unread = { d: DocumentSnapshot -> d.getBoolean("read") != true }
     // رسائل الجميع بتوصل حتى للزائر
     val everyone = db.collection("broadcasts").addSnapshotListener { s, _ ->
-        s?.documents?.filter { sentAt(it) > local(c).getLong("since", Long.MAX_VALUE) }?.forEach {
+        s?.documents?.filter { sentAt(it) > since() }?.forEach {
             val message = it.text("kind") == "messages"
             if (!(if (message) Prefs.muteMessages else Prefs.muteAlerts)) ring(c, it.id, it.text("title"), it.text("body"))
         }
@@ -79,13 +86,21 @@ fun watchAlerts(c: Context, uid: String?): List<ListenerRegistration> {
     if (uid == null) return listOf(everyone)
     val chats = if (uid == ADMIN_ID) db.collection("chats").whereEqualTo("from", "customer")
                 else db.collection("chats").whereEqualTo("userId", uid)
+    var desk: ListenerRegistration? = if (uid == ADMIN_ID) support() else null
+    val agent = if (uid == ADMIN_ID) null else
+        db.collection("support_agents").document(uid).addSnapshotListener { s, _ ->
+            val on = s?.getString("status") == "approved"
+            if (on && desk == null) desk = support()
+            if (!on) { desk?.remove(); desk = null }
+        }
     return listOf(everyone,
-        watch(db.collection("notifications").whereEqualTo("userId", uid), "", unread),
-        watch(db.collection("messages").whereEqualTo("userId", uid), "✉️ رسالة جديدة", unread),
-        watch(chats, "💬 رسالة جديدة") { uid == ADMIN_ID || it.text("from") == "admin" })
+        watch(db.collection("notifications").whereEqualTo("userId", uid), "", "notifications", unread),
+        watch(db.collection("messages").whereEqualTo("userId", uid), "✉️ رسالة جديدة", "messages", unread),
+        watch(chats, "💬 رسالة جديدة", "chat") { uid == ADMIN_ID || it.text("from") == "admin" },
+        ListenerRegistration { agent?.remove(); desk?.remove() })
 }
 
-// خدمة بتفضل شغالة بره التطبيق للمدير والتاجر والمندوب
+// خدمة بتفضل شغالة بره التطبيق لأي حد مسجل دخول
 class AlertService : Service() {
     private var listeners = listOf<ListenerRegistration>()
     private var watching: String? = null
@@ -97,11 +112,11 @@ class AlertService : Service() {
         Prefs.start(this)
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val builder = if (Build.VERSION.SDK_INT >= 26) {
-            manager.createNotificationChannel(NotificationChannel("service", "استقبال الأوردرات", NotificationManager.IMPORTANCE_LOW))
+            manager.createNotificationChannel(NotificationChannel("service", "استقبال الإشعارات", NotificationManager.IMPORTANCE_LOW))
             android.app.Notification.Builder(this, "service")
         } else @Suppress("DEPRECATION") android.app.Notification.Builder(this)
         startForeground(1, builder.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("سوق الجمعة")
-            .setContentText("شغال لاستقبال الأوردرات والرسائل").setOngoing(true).build())
+            .setContentText("الإشعارات شغالة").setOngoing(true).build())
         val uid = auth.currentUser?.uid
         if (uid == null) { stopSelf(); return START_NOT_STICKY }
         if (uid != watching) {
@@ -127,19 +142,18 @@ fun SoundAlerts() {
         auth.addAuthStateListener(l)
         onDispose { auth.removeAuthStateListener(l) }
     }
-    val staff = uid != null && (userRole == "admin" || isMerchant || isCourier)
+    val signedIn = uid != null
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     LaunchedEffect(uid) {
         if (Build.VERSION.SDK_INT >= 33) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
-    LaunchedEffect(uid, staff) {
+    LaunchedEffect(uid) {
         val service = Intent(c, AlertService::class.java)
-        if (staff) runCatching { if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(service) else c.startService(service) }
+        if (signedIn) runCatching { if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(service) else c.startService(service) }
         else { kotlinx.coroutines.delay(4000); c.stopService(service) }
     }
-    DisposableEffect(uid, staff) {
-        val id = uid
-        val l = if (staff) emptyList() else watchAlerts(c, id)
+    DisposableEffect(uid) {
+        val l = if (signedIn) emptyList() else watchAlerts(c, null)
         onDispose { l.forEach { it.remove() } }
     }
 }
@@ -148,6 +162,15 @@ fun SoundAlerts() {
 @Composable
 fun panelCount(route: String): Int {
     if (route == "admin_panel") return adminPending()
+    if (route == "support") {
+        var waiting by remember { mutableStateOf(0) }
+        DisposableEffect(Unit) {
+            val l = db.collection("support_chats").whereGreaterThan("unreadSupport", 0)
+                .addSnapshotListener { s, _ -> if (s != null) waiting = s.size() }
+            onDispose { l.remove() }
+        }
+        return waiting
+    }
     if (route != "courier" && route != "merchant") return 0
     val uid = auth.currentUser?.uid ?: return 0
     var count by remember(route, uid) { mutableStateOf(0) }
