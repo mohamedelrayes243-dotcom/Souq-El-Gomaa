@@ -152,10 +152,13 @@ fun Context.toast(t: String) = Toast.makeText(this, t, Toast.LENGTH_SHORT).show(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (showLastCrash(this)) return
         initFirebase(this)
-        Store.start(this)
-        Prefs.start(this)
-        scheduleAlerts(this)
+        runCatching { Store.start(this) }.onFailure {
+            getSharedPreferences("souq", Context.MODE_PRIVATE).edit().clear().apply()
+        }
+        runCatching { Prefs.start(this) }
+        runCatching { scheduleAlerts(this) }
         setContent {
             val colors = if (dark) darkColorScheme(primary = Color(0xFF4FCB9F))
                          else lightColorScheme(primary = Green, background = Color(0xFFF4F7F5), surfaceVariant = Color.White, surfaceContainer = Color.White)
@@ -652,7 +655,6 @@ fun Checkout(done: () -> Unit) {
     LazyColumn(contentPadding = PaddingValues(16.dp)) {
         item {
             labels.forEachIndexed { i, l -> Field(f[i], l) { v -> f = f.toMutableList().also { it[i] = v } } }
-            AreaPicker(area) { area = it }
             Text("طريقة الدفع")
             Row(Modifier.horizontalScroll(rememberScrollState())) {
                 listOf("استلام نقدي", "فودافون كاش / محفظة", "إنستاباي").forEach { m ->
@@ -670,7 +672,7 @@ fun Checkout(done: () -> Unit) {
             Button({
                 val user = auth.currentUser
                 val lines = Store.lines()
-                if (user == null || lines.isEmpty() || f[0].length < 2 || f[1].length < 8 || f[3].length < 2 || f[4].length < 5 || area.isEmpty() ||
+                if (user == null || lines.isEmpty() || f[0].length < 2 || f[1].length < 8 || f[3].length < 2 || f[4].length < 5 ||
                     (pay != "استلام نقدي" && (proof.isEmpty() || target.isEmpty()))) {
                     c.toast("كمّل البيانات")
                 } else {
@@ -713,10 +715,10 @@ fun Orders(shop: () -> Unit) {
         item { Big("➕ إضافة طلب جديد") { shop() } }
         items(list) { o ->
             var show by remember { mutableStateOf(false) }
-            val steps = listOf("pending" to "قيد المراجعة", "confirmed" to "تم التأكيد",
-                "preparing" to "تم القبول وجاري التجهيز", "ready" to "الأوردر جاهز", "shipped" to "في الطريق", "delivered" to "تم التسليم")
+            val steps = listOf("pending" to "تم الطلب", "confirmed" to "تم التأكيد", "preparing" to "التاجر بيجهزه",
+                "ready" to "الأوردر جاهز عند التاجر", "shipped" to "المندوب استلمه وفي الطريق", "delivered" to "تم التسليم")
             val at = steps.indexOfFirst { it.first == o.text("status") }
-            val label = if (at >= 0) steps[at].second else if (o.text("status") == "cancelled") "ملغي" else o.text("status")
+            val label = if (at >= 0) steps[at].second else if (o.text("status") == "cancelled") "ملغي" else if (o.text("status") == "failed") "تعذر التسليم" else o.text("status")
             Card(Modifier.fillMaxWidth().padding(8.dp).clickable { show = !show }) {
                 Column(Modifier.padding(14.dp)) {
                     Text("${o.text("code")} — ${o.text("total")} ج.م")
@@ -724,6 +726,13 @@ fun Orders(shop: () -> Unit) {
                     if (o.text("courierName").isNotEmpty()) Text("🛵 المندوب: ${o.text("courierName")} — ${o.text("courierPhone")}")
                     if (at >= 0) LinearProgressIndicator(progress = { (at + 1f) / steps.size },
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                    if (o.text("status") == "delivered") Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("قيّم الطلب: ")
+                        (1..5).forEach { star ->
+                            Text(if (star <= o.num("customerRating")) "★" else "☆", color = Gold, fontSize = 28.sp,
+                                modifier = Modifier.clickable { o.reference.update("customerRating", star) }.padding(3.dp))
+                        }
+                    }
                     if (show) {
                         steps.forEachIndexed { i, step -> Text((if (i <= at) "✅ " else "⚪ ") + step.second) }
                         (o.get("items") as? List<*>)?.filterIsInstance<Map<*, *>>()?.forEach {
@@ -835,4 +844,36 @@ fun StoreGoogleButton(done: () -> Unit) {
             client.signOut().addOnCompleteListener { launcher.launch(client.signInIntent) }
         }
     }, Modifier.fillMaxWidth()) { Text("G  التسجيل بحساب Google") }
+}
+// لو التطبيق قفل، المرة الجاية يعرض السبب بدل ما يقفل تاني
+private fun showLastCrash(activity: ComponentActivity): Boolean {
+    val saved = activity.getSharedPreferences("crash", Context.MODE_PRIVATE)
+    val previous = Thread.getDefaultUncaughtExceptionHandler()
+    Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+        saved.edit().putString("trace", android.util.Log.getStackTraceString(error).take(6000)).commit()
+        previous?.uncaughtException(thread, error)
+    }
+    val trace = saved.getString("trace", null) ?: return false
+    val text = android.widget.TextView(activity).apply {
+        this.text = trace
+        setTextIsSelectable(true)
+        setPadding(30, 30, 30, 30)
+    }
+    val retry = android.widget.Button(activity).apply {
+        this.text = "انسخ الخطأ وجرّب تاني"
+        setOnClickListener {
+            val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("crash", trace))
+            saved.edit().remove("trace").commit()
+            activity.recreate()
+        }
+    }
+    val box = android.widget.LinearLayout(activity).apply {
+        orientation = android.widget.LinearLayout.VERTICAL
+        fitsSystemWindows = true
+        addView(retry)
+        addView(android.widget.ScrollView(activity).apply { addView(text) })
+    }
+    activity.setContentView(box)
+    return true
 }
