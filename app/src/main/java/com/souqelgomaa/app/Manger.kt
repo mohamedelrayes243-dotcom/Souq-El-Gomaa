@@ -120,9 +120,11 @@ fun CourierTable(couriers: List<DocumentSnapshot>, orders: List<DocumentSnapshot
             }
         }
         listOf(cell(m.text("name")), cell(m.text("phone")), cell(m.text("address")),
-            cell("${orders.count { it.text("courierId") == m.id }}"), stars, actions)
+            cell("${orders.count { it.text("courierId") == m.id }}"),
+            cell("${orders.count { it.text("courierId") == m.id && it.text("status") == "delivered" }}"),
+            cell("${orders.count { it.text("courierId") == m.id && it.text("status") == "failed" }}"), stars, actions)
     }
-    Table(listOf("الاسم" to 110.dp, "الرقم" to 120.dp, "العنوان" to 150.dp, "الطلبات" to 70.dp,
+    Table(listOf("الاسم" to 110.dp, "الرقم" to 120.dp, "العنوان" to 150.dp, "الطلبات" to 70.dp, "اتسلم" to 70.dp, "فشل" to 60.dp,
         "تقييم المدير" to 150.dp, "الإجراء" to 260.dp), rows)
 }
 
