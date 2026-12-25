@@ -48,7 +48,7 @@ fun ring(c: Context, id: String, title: String, body: String) {
 fun initFirebase(c: Context) {
     if (FirebaseApp.getApps(c).isEmpty()) FirebaseApp.initializeApp(c, FirebaseOptions.Builder()
         .setApiKey("AIzaSyA0unzu0q_DXKIdeek-Wy-Ua_hFDRbzbwg")
-        .setApplicationId("1:541725943499:web:d4e8c81179a96a84791d4e")
+        .setApplicationId("1:541725943499:android:f80138205e4a8337791d4e")
         .setProjectId("sharkia-shopping").build())
 }
 
