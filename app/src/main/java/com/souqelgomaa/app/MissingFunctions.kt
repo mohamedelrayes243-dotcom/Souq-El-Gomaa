@@ -62,6 +62,9 @@ fun ar(status: String): String {
         "delivered" -> "تم التسليم"
         "cancelled" -> "ملغي"
         "completed" -> "مكتمل"
+        "preparing" -> "بيتجهز"
+        "failed" -> "تعذر التسليم"
+        "returned" -> "مرتجع"
         else -> status
     }
 }
