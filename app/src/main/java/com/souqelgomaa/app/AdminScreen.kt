@@ -232,13 +232,28 @@ fun AdminScreen() {
         if (to.isNotEmpty()) db.collection("notifications").add(mapOf("userId" to to, "title" to t, "body" to b,
             "read" to false, "from" to "admin", "createdAt" to FieldValue.serverTimestamp())).addOnFailureListener(::fail)
     }
+    var q by remember(tab) { mutableStateOf("") }
+    var report by remember(tab) { mutableStateOf<String?>(null) }
+    // القديم: اللي خلص أو اتنقل بإيد المدير. المسح إخفاء بس والأوردر بيفضل في الحسابات
+    fun cleared(o: DocumentSnapshot) = o.getBoolean("cleared") == true
+    fun finished(o: DocumentSnapshot) = o.text("status") in listOf("delivered", "cancelled", "failed", "returned")
+    fun old(o: DocumentSnapshot) = o.getBoolean("archived") == true || finished(o)
+    fun flag(list: List<DocumentSnapshot>, field: String, value: Boolean) {
+        list.chunked(400).forEach { part ->
+            val batch = db.batch()
+            part.forEach { batch.update(it.reference, field, value) }
+            batch.commit().addOnFailureListener(::fail)
+        }
+    }
+    fun found(o: DocumentSnapshot) = matches(q, o.text("code"), o.text("name"), o.text("phone"), o.text("city"), o.text("address"))
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.horizontalScroll(rememberScrollState())) {
             listOf("الرئيسية", "الطلبات", "المنتجات", "العملاء", "الإشعارات", "إضافة منتج", "طلبات التجار",
-                "الأقسام", "الخصومات", "الإعلانات", "التصميم", "🛵 المناديب", "الشات", "الأكثر مبيعًا", "المطاعم", "الحسابات", "🏪 التجار").forEachIndexed { i, t ->
+                "الأقسام", "الخصومات", "الإعلانات", "التصميم", "🛵 المناديب", "الشات", "الأكثر مبيعًا", "المطاعم", "الحسابات", "🏪 التجار", "🗄️ الأوردرات القديمة").forEachIndexed { i, t ->
                 FilterChip(tab == i, { tab = i }, { Text(t) }, Modifier.padding(4.dp))
             }
         }
+        if (tab in listOf(1, 2, 3, 16, 17) && report == null) SouqSearch(q, "ابحث هنا") { q = it }
         if (tab == 10) Box(Modifier.weight(1f)) { SouqDesign(auth, db) }
         else if (tab == 12) Box(Modifier.weight(1f)) { ManagerChats(db) }
         else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -252,7 +267,40 @@ fun AdminScreen() {
                         ListItem(headlineContent = { Text(k) }, trailingContent = { Text("$v") })
                     }
                 }
-                1 -> items(orders.filter { it.getBoolean("archived") != true }, key = { it.id }) { o ->
+                17 -> {
+                    val past = orders.filter { !cleared(it) && old(it) }
+                    val removed = orders.filter { cleared(it) }
+                    item {
+                        Text("المسح بيخفي الأوردر من القوائم بس، والحسابات مش بتتأثر", fontSize = 12.sp)
+                        Row(Modifier.horizontalScroll(rememberScrollState())) {
+                            ConfirmButton("✅ مسح المسلّمة", "تمسح الأوردرات اللي اتسلمت من القائمة؟") {
+                                flag(past.filter { it.text("status") == "delivered" }, "cleared", true) }
+                            ConfirmButton("🗄️ مسح القديمة", "تمسح كل الأوردرات القديمة من القائمة؟") { flag(past, "cleared", true) }
+                            ConfirmButton("🗑️ مسح الكل", "تمسح كل الأوردرات حتى اللي لسه شغالة من قوائمك؟") {
+                                flag(orders.filter { !cleared(it) }, "cleared", true) }
+                        }
+                        if (removed.isNotEmpty()) TextButton({ flag(removed, "cleared", false) }) { Text("↩️ استرجاع الممسوح (${removed.size})") }
+                        if (past.isEmpty()) Text("مفيش أوردرات قديمة")
+                    }
+                    items(past.filter { found(it) }, key = { "old" + it.id }) { o ->
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp)) {
+                                Text("${o.text("code")} — ${o.text("total")} ج.م — ${ar(o.text("status"))}")
+                                Text("🕒 ${orderDate(o)}")
+                                Text("${o.text("name")} | ${o.text("phone")}")
+                                Text("${o.text("city")} - ${o.text("address")}")
+                                if (o.text("status") == "delivered") ConfirmButton("↩️ تسجيل مرتجع", "تسجل الأوردر ${o.text("code")} مرتجع؟ هيتخصم من المبيعات.") {
+                                    o.reference.update("status", "returned").addOnFailureListener(::fail)
+                                }
+                                if (!finished(o)) TextButton({ o.reference.update("archived", false).addOnFailureListener(::fail) }) {
+                                    Text("رجوع للطلبات الحالية")
+                                }
+                                TextButton({ o.reference.update("cleared", true).addOnFailureListener(::fail) }) { Text("مسح من القائمة") }
+                            }
+                        }
+                    }
+                }
+                1 -> items(orders.filter { !cleared(it) && !old(it) && found(it) }, key = { it.id }) { o ->
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp)) {
                             Text("${o.text("code")} — ${o.text("total")} ج.م")
@@ -273,13 +321,13 @@ fun AdminScreen() {
                                     }, { Text(label) }, Modifier.padding(2.dp))
                                 }
                             }
-                            ConfirmButton("🗑️ مسح الطلب من القائمة", "تمسح الطلب ${o.text("code")} من قائمتك؟") {
+                            ConfirmButton("📥 نقل للأوردرات القديمة", "تنقل الطلب ${o.text("code")} للقديمة؟") {
                                 o.reference.update("archived", true).addOnFailureListener(::fail)
                             }
                         }
                     }
                 }
-                2 -> items(products, key = { it.id }) { p ->
+                2 -> items(products.filter { matches(q, it.text("name"), it.text("categoryName")) }, key = { it.id }) { p ->
                     var open by remember { mutableStateOf(false) }
                     var confirm by remember { mutableStateOf(false) }
                     val keys = listOf("name" to "الاسم", "price" to "السعر", "stock" to "الكمية المتوفرة",
@@ -332,7 +380,7 @@ fun AdminScreen() {
                         }
                     }
                 }
-                3 -> item { ManagerCustomers(customers, data["staff"].orEmpty(), data["couriers"].orEmpty(), orders) }
+                3 -> item { ManagerCustomers(customers, data["staff"].orEmpty(), data["couriers"].orEmpty(), orders, q) }
                 4 -> item {
                     var message by remember { mutableStateOf(false) }
                     var one by remember { mutableStateOf("") }
@@ -374,8 +422,12 @@ fun AdminScreen() {
                     CourierAreas(data["couriers"].orEmpty())
                 }
                 16 -> item {
-                    CreateMerchant()
-                    MerchantTable(data["staff"].orEmpty(), ::fail)
+                    val shop = data["staff"].orEmpty().find { it.id == report }
+                    if (shop != null) StoreReport(shop, db) { report = null }
+                    else Column {
+                        MerchantTable(data["staff"].orEmpty(), products, orders, q, ::fail) { report = it }
+                        CreateMerchant()
+                    }
                 }
                 13 -> item { BestSellers(orders) }
             }
