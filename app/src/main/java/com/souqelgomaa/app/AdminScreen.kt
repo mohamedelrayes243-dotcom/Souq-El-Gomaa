@@ -249,13 +249,14 @@ fun AdminScreen() {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.horizontalScroll(rememberScrollState())) {
             listOf("الرئيسية", "الطلبات", "المنتجات", "العملاء", "الإشعارات", "إضافة منتج", "طلبات التجار",
-                "الأقسام", "الخصومات", "الإعلانات", "التصميم", "🛵 المناديب", "الشات", "الأكثر مبيعًا", "المطاعم", "الحسابات", "🏪 التجار", "🗄️ الأوردرات القديمة").forEachIndexed { i, t ->
+                "الأقسام", "الخصومات", "الإعلانات", "التصميم", "🛵 المناديب", "الشات", "الأكثر مبيعًا", "المطاعم", "الحسابات", "🏪 التجار", "🗄️ الأوردرات القديمة", "🎧 خدمة العملاء", "⭐ التقييمات").forEachIndexed { i, t ->
                 FilterChip(tab == i, { tab = i }, { Text(t) }, Modifier.padding(4.dp))
             }
         }
         if (tab in listOf(1, 2, 3, 16, 17) && report == null) SouqSearch(q, "ابحث هنا") { q = it }
         if (tab == 10) Box(Modifier.weight(1f)) { SouqDesign(auth, db) }
         else if (tab == 12) Box(Modifier.weight(1f)) { ManagerChats(db) }
+        else if (tab == 18) Box(Modifier.weight(1f)) { SupportAdmin() }
         else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when (tab) {
                 0 -> item {
@@ -300,7 +301,17 @@ fun AdminScreen() {
                         }
                     }
                 }
-                1 -> items(orders.filter { !cleared(it) && !old(it) && found(it) }, key = { it.id }) { o ->
+                1 -> {
+                  item {
+                    Big("📤 مشاركة الطلبات الحالية PDF") {
+                        val list = orders.filter { !cleared(it) && !old(it) && found(it) }
+                        sharePdf(c, "الطلبات الحالية", listOf("عدد الطلبات: ${list.size}"), listOf(PdfSection("الطلبات",
+                            listOf("الأوردر", "التاريخ", "العميل", "العنوان", "الإجمالي", "الحالة"),
+                            list.map { listOf(it.text("code"), orderDate(it), "${it.text("name")}\n${it.text("phone")}",
+                                "${it.text("city")} - ${it.text("address")}", it.text("total"), ar(it.text("status"))) })))
+                    }
+                  }
+                  items(orders.filter { !cleared(it) && !old(it) && found(it) }, key = { it.id }) { o ->
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp)) {
                             Text("${o.text("code")} — ${o.text("total")} ج.م")
@@ -326,6 +337,7 @@ fun AdminScreen() {
                             }
                         }
                     }
+                }
                 }
                 2 -> items(products.filter { matches(q, it.text("name"), it.text("categoryName")) }, key = { it.id }) { p ->
                     var open by remember { mutableStateOf(false) }
@@ -430,6 +442,7 @@ fun AdminScreen() {
                     }
                 }
                 13 -> item { BestSellers(orders) }
+                19 -> item { AdminRatings(orders) }
             }
             item { OutlinedButton({ auth.signOut(); ok = false }, Modifier.fillMaxWidth()) { Text("خروج المدير") } }
         }
