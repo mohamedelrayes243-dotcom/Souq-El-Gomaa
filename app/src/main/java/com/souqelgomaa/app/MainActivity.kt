@@ -59,7 +59,11 @@ val Gold = Color(0xFFD4A62A)
 const val WEB_CLIENT_ID = "541725943499-5srdv2hqg8kp6eo040ra1raa3tuvqc5j.apps.googleusercontent.com"
 var dark by mutableStateOf(false)
 var sheet by mutableStateOf<String?>(null)
-fun addToCart(p: Product) { Store.qty(p.id, (Store.cart[p.id] ?: 0) + 1); sheet = "cart" }
+fun addToCart(p: Product) {
+    // منتج له أحجام: العميل يختار الحجم الأول
+    if (p.sizes.isNotEmpty() && "#" !in p.id) { sheet = "product:${p.id}"; return }
+    Store.qty(p.id, (Store.cart[p.id] ?: 0) + 1); sheet = "cart"
+}
 fun Context.view(url: String) = runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     .onFailure { toast("مفيش تطبيق يفتح الرابط") }
 
@@ -70,7 +74,9 @@ data class Product(val id: String, val name: String, val image: String, val cate
                    val description: String, val price: Double, val sale: Double,
                    val extra: Map<String, String> = emptyMap(),
                    val merchantId: String = "",
-                   val offerRate: Double? = null)
+                   val offerRate: Double? = null,
+                   val unit: String = "",
+                   val sizes: List<Pair<Double, Double>> = emptyList())
 data class Category(val id: String, val name: String, val icon: String, val parent: String, val image: String = "")
 
 fun DocumentSnapshot.num(k: String) = get(k)?.toString()?.toDoubleOrNull() ?: 0.0
@@ -88,7 +94,8 @@ fun product(d: DocumentSnapshot): Product {
     return Product(d.id, d.text("name"), d.text("imageUrl").ifEmpty { d.text("image") },
         d.text("categoryId"), d.text("description"), price, Math.round(sale.coerceIn(0.0, maxOf(price, 0.0)) * 100) / 100.0,
         listOf("categoryName", "brand", "rating", "stock", "specifications", "details", "restaurantId").associateWith { d.text(it) }, d.text("merchantId"),
-        d.get("offerRate")?.toString()?.toDoubleOrNull()?.takeIf { d.getTimestamp("offerEndAt")?.toDate()?.after(now) == true })
+        d.get("offerRate")?.toString()?.toDoubleOrNull()?.takeIf { d.getTimestamp("offerEndAt")?.toDate()?.after(now) == true },
+        d.text("unit"), readSizes(d.get("sizes")))
 }
 
 object Store {
@@ -120,7 +127,11 @@ object Store {
         favs = if (id in favs) favs - id else favs + id
         prefs.edit().putStringSet("favs", favs).apply()
     }
-    fun lines() = cart.mapNotNull { (id, n) -> products.find { it.id == id }?.let { it to n } }
+    fun lines() = cart.mapNotNull { (key, n) ->
+        products.find { it.id == key.substringBefore("#") }?.let { p ->
+            (if ("#" in key) sized(p, key.substringAfter("#").toIntOrNull() ?: 0) else p)?.let { it to n }
+        }
+    }
     var coupon by mutableStateOf<DocumentSnapshot?>(null)
     fun total() = lines().sumOf { it.first.sale * it.second }
     fun discount(): Double {
@@ -381,11 +392,20 @@ fun Header(back: (() -> Unit)?, go: (String) -> Unit, route: String) {
 fun Home(open: (String) -> Unit, go: (String) -> Unit) {
     var q by remember { mutableStateOf("") }
     val c = LocalContext.current
+    var sold by remember { mutableStateOf(mapOf<String, Double>()) }
+    DisposableEffect(Unit) {
+        val l = db.collection("settings").document("popular").addSnapshotListener { s, _ ->
+            sold = (s?.get("sold") as? Map<*, *>)?.entries?.associate { "${it.key}" to (it.value.toString().toDoubleOrNull() ?: 0.0) }.orEmpty()
+        }
+        onDispose { l.remove() }
+    }
     Column {
         if (Config.shows("search")) SouqSearch(q) { q = it }
         Grid(Store.products.filter { it.extra["restaurantId"].isNullOrEmpty() }.filter { p ->
             p.name.contains(q.trim(), true) || Store.categories.any { it.id == p.category && it.name.contains(q.trim()) }
-        }, open, header = { SouqSections(open, go) }) {
+        }.sortedWith(compareByDescending<Product> { sold[it.id] ?: 0.0 }
+            .thenByDescending { it.extra["rating"]?.toDoubleOrNull() ?: 0.0 })
+            .let { if (q.isBlank()) it.take(20) else it }, open, header = { SouqSections(open, go) }) {
             var about by remember { mutableStateOf(false) }
             if (about) AlertDialog(onDismissRequest = { about = false }, title = { Text("عن المتجر") },
                 text = { Text(Config.about) },
@@ -467,7 +487,7 @@ fun Grid(list: List<Product>, open: (String) -> Unit, header: (@Composable () ->
                 Column(Modifier.padding(8.dp)) {
                     Text(p.name, maxLines = 1)
                     Stars(p.extra["rating"]?.toDoubleOrNull()?.toInt() ?: 0)
-                    Text("${p.sale} ج.م", color = MaterialTheme.colorScheme.primary)
+                    Text("${p.sale} ج.م" + if (p.unit.isEmpty()) "" else " / ${p.unit}", color = MaterialTheme.colorScheme.primary)
                     Text(if (p.sale < p.price) "${p.price} ج.م" else " ",
                         textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough, fontSize = 12.sp)
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -517,15 +537,26 @@ fun Details(p: Product) {
         }
     }
     Stars(x["rating"]?.toDoubleOrNull()?.toInt() ?: 0)
-    Text("المتاح: ${x["stock"].orEmpty()}", color = Gold)
+    Text("المتاح: ${x["stock"].orEmpty()} ${p.unit}", color = Gold)
+    var size by remember(p.id) { mutableStateOf(0) }
+    if (p.sizes.isNotEmpty()) {
+        Text("اختار الكمية")
+        Row(Modifier.horizontalScroll(rememberScrollState())) {
+            (0..p.sizes.size).forEach { i ->
+                sized(p, i)?.let { s -> FilterChip(size == i, { size = i },
+                    { Text("${amount(if (i == 0) 1.0 else p.sizes[i - 1].first)} ${p.unit} — ${s.sale} ج.م") }, Modifier.padding(3.dp)) }
+            }
+        }
+    }
+    val chosen = if (p.sizes.isEmpty()) p else sized(p, size) ?: p
     Text(p.description, Modifier.padding(vertical = 8.dp))
     listOf("المواصفات" to x["specifications"], "التفاصيل الفنية" to x["details"]).forEach { (title, body) ->
         if (!body.isNullOrBlank()) Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
             Column(Modifier.padding(12.dp)) { Text(title, fontSize = 18.sp); Text(body) }
         }
     }
-    Button({ addToCart(p) }, Modifier.fillMaxWidth(), shape = shape) { Text("🛒 أضف إلى السلة") }
-    OutlinedButton({ addToCart(p) }, Modifier.fillMaxWidth(), shape = shape) { Text("⚡ شراء الآن") }
+    Button({ addToCart(chosen) }, Modifier.fillMaxWidth(), shape = shape) { Text("🛒 أضف إلى السلة") }
+    OutlinedButton({ addToCart(chosen) }, Modifier.fillMaxWidth(), shape = shape) { Text("⚡ شراء الآن") }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton({ Store.fav(p.id) }, Modifier.weight(1f), shape = shape) {
             Text(if (p.id in Store.favs) "❤ في المفضلة" else "♡ المفضلة")
@@ -589,6 +620,7 @@ fun Account(guest: () -> Unit, orders: () -> Unit) {
             "name" to name.trim(), "phone" to phone.trim(), "email" to email.trim(), "location" to place,
             "createdAt" to FieldValue.serverTimestamp()), com.google.firebase.firestore.SetOptions.merge())
         c.toast("مرحبًا بك ${name.trim()}")
+        guest()
     }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         AsyncImage(Config.logo, "الشعار", Modifier.height(110.dp).fillMaxWidth())
@@ -625,7 +657,7 @@ fun Account(guest: () -> Unit, orders: () -> Unit) {
                     c.toast(if (it.isSuccessful) "بعتنالك رابط على الإيميل" else "تعذر الإرسال")
                 }
             }) { Text("نسيت كلمة المرور؟") }
-            StoreGoogleButton { user = auth.currentUser }
+            StoreGoogleButton { user = auth.currentUser; guest() }
             OutlinedButton({ c.startActivity(Intent(c, AuthActivity::class.java)) }, Modifier.fillMaxWidth()) {
                 Text("📱 الدخول برقم الموبايل")
             }
@@ -658,6 +690,7 @@ fun Checkout(done: () -> Unit) {
     LazyColumn(contentPadding = PaddingValues(16.dp)) {
         item {
             labels.forEachIndexed { i, l -> Field(f[i], l) { v -> f = f.toMutableList().also { it[i] = v } } }
+            AreaPicker(area) { area = it }
             Text("طريقة الدفع")
             Row(Modifier.horizontalScroll(rememberScrollState())) {
                 listOf("استلام نقدي", "فودافون كاش / محفظة", "إنستاباي").forEach { m ->
@@ -675,7 +708,7 @@ fun Checkout(done: () -> Unit) {
             Button({
                 val user = auth.currentUser
                 val lines = Store.lines()
-                if (user == null || lines.isEmpty() || f[0].length < 2 || f[1].length < 8 || f[3].length < 2 || f[4].length < 5 ||
+                if (user == null || lines.isEmpty() || f[0].length < 2 || f[1].length < 8 || f[3].length < 2 || f[4].length < 5 || area.isEmpty() ||
                     (pay != "استلام نقدي" && (proof.isEmpty() || target.isEmpty()))) {
                     c.toast("كمّل البيانات")
                 } else {
@@ -687,7 +720,7 @@ fun Checkout(done: () -> Unit) {
                         "total" to Store.total() - Store.discount() + delivery, "subtotal" to Store.total(),
                         "coupon" to (if (Store.discount() > 0) Store.coupon?.text("code") else null),
                         "couponDiscount" to Store.discount(),
-                        "items" to lines.map { (p, n) -> mapOf("id" to p.id, "name" to p.name, "price" to p.sale, "qty" to n, "quantity" to n,
+                        "items" to lines.map { (p, n) -> mapOf("id" to p.id.substringBefore("#"), "name" to p.name, "price" to p.sale, "qty" to n, "quantity" to n,
                             "merchantId" to owner(p), "offerRate" to p.offerRate) },
                         "date" to java.text.DateFormat.getDateTimeInstance().format(Date()), "status" to "pending",
                         "createdAt" to FieldValue.serverTimestamp()
