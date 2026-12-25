@@ -75,7 +75,10 @@ fun CourierScreen() {
     }
     LazyColumn(contentPadding = PaddingValues(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { Text("أوردرات متاحة") }
-        items(open.filter { it.text("status") in OPEN }.sortedByDescending { at(it) }, key = { it.id }) { o ->
+        // كل مندوب يشوف طلبات منطقته بس
+        val areas = (doc.get("areas") as? List<*>).orEmpty()
+        if (areas.isEmpty()) item { Text("⚠️ المدير لسه ما حددش منطقتك") }
+        items(open.filter { it.text("status") in OPEN && it.text("area") in areas }.sortedByDescending { at(it) }, key = { it.id }) { o ->
             OrderCard(o) {
                 TextButton({
                     o.reference.update("courierId", id, "courierName", doc.text("name"), "courierPhone", doc.text("phone"))
