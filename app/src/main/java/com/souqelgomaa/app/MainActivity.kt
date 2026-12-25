@@ -626,6 +626,9 @@ fun Account(guest: () -> Unit, orders: () -> Unit) {
                 }
             }) { Text("نسيت كلمة المرور؟") }
             StoreGoogleButton { user = auth.currentUser }
+            OutlinedButton({ c.startActivity(Intent(c, AuthActivity::class.java)) }, Modifier.fillMaxWidth()) {
+                Text("📱 الدخول برقم الموبايل")
+            }
             OutlinedButton(guest, Modifier.fillMaxWidth()) { Text("المتابعة كزائر") }
         } else {
             Text("مرحبًا ${user?.email}")
