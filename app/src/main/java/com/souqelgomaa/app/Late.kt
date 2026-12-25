@@ -12,11 +12,16 @@ import com.google.firebase.firestore.DocumentSnapshot
 fun LateOrders(orders: List<DocumentSnapshot>, couriers: List<DocumentSnapshot>) {
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(60000); now = System.currentTimeMillis() } }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // اللي ظهر قبل كده مايظهرش تاني
+    val shownBefore = remember { Seen.hidden }
+    var closed by remember { mutableStateOf(setOf<String>()) }
     val late = orders.filter {
         val at = it.getTimestamp("createdAt")?.toDate()?.time ?: now
-        "late_${it.id}" !in Seen.hidden && it.text("status") == "pending" && now - at > 30 * 60000
+        "late_${it.id}" !in shownBefore && it.id !in closed && it.getBoolean("cleared") != true &&
+            it.getBoolean("archived") != true && it.text("status") == "pending" && now - at > 30 * 60000
     }
-    val context = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(late.joinToString { it.id }) { late.forEach { Seen.hide(context, "late_${it.id}") } }
     if (late.isEmpty()) return
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
         Column(Modifier.padding(12.dp)) {
@@ -26,7 +31,7 @@ fun LateOrders(orders: List<DocumentSnapshot>, couriers: List<DocumentSnapshot>)
                     Text("${o.text("code")} — ${o.text("name")} ${o.text("phone")}")
                     Text("🕒 ${orderDate(o)}")
                     AssignCourier(o, couriers)
-                    TextButton({ Seen.hide(context, "late_${o.id}") }) { Text("🗑️ مسح التنبيه") }
+                    TextButton({ closed = closed + o.id }) { Text("🗑️ مسح التنبيه") }
                 }
             }
         }
