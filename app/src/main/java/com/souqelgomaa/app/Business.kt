@@ -40,8 +40,28 @@ fun StoreOrders(uid: String) {
         onDispose { l.remove() }
     }
     StoreLocation(uid)
-    if (orders.isEmpty()) Text("مفيش أوردرات لسه", Modifier.padding(16.dp))
-    orders.forEach { o ->
+    var q by remember { mutableStateOf("") }
+    var showHidden by remember { mutableStateOf(false) }
+    fun tag(o: DocumentSnapshot) = "mo_${uid}_${o.id}"
+    // الأوردر اللي التاجر خلص دوره فيه بس هو اللي ينفع يتخفي
+    fun finished(o: DocumentSnapshot) = uid in (o.get("readyBy") as? List<*>).orEmpty() ||
+        o.text("status") in listOf("ready", "shipped", "delivered", "cancelled", "failed", "returned")
+    val hiddenCount = orders.count { tag(it) in Seen.hidden }
+    SouqSearch(q, "ابحث برقم الأوردر أو المنتج") { q = it }
+    Row {
+        TextButton({ orders.filter { finished(it) }.forEach { Seen.hide(c, tag(it)) } }) { Text("🙈 إخفاء المنتهية") }
+        if (hiddenCount > 0) TextButton({ showHidden = !showHidden }) {
+            Text(if (showHidden) "رجوع للأوردرات" else "👁️ المخفية ($hiddenCount)")
+        }
+    }
+    val shown = orders.filter { o ->
+        (tag(o) in Seen.hidden) == (showHidden && hiddenCount > 0) && matches(q, o.text("code"),
+            (o.get("items") as? List<*>).orEmpty().filterIsInstance<Map<*, *>>()
+                .filter { it["merchantId"] == uid }.joinToString(" ") { "${it["name"]}" })
+    }
+    if (shown.isEmpty()) Text("مفيش أوردرات هنا", Modifier.padding(16.dp))
+    shown.forEach { o ->
+      key(o.id) {
         Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
             Column(Modifier.padding(12.dp)) {
                 Text("${o.text("code")} — ${share(o, uid)} ج.م — ${ar(o.text("status"))}")
@@ -54,8 +74,11 @@ fun StoreOrders(uid: String) {
                     Big("📥 قبول الأوردر") { merchantStep(o, uid, false) { c.toast(it) } }
                 else if (status == "preparing" && !iAmReady)
                     Big("✅ الأوردر جاهز للمندوب") { merchantStep(o, uid, true) { c.toast(it) } }
+                if (tag(o) in Seen.hidden) TextButton({ Seen.unhide(c, tag(o)) }) { Text("↩️ إظهار") }
+                else if (finished(o)) TextButton({ Seen.hide(c, tag(o)) }) { Text("🙈 إخفاء") }
             }
         }
+      }
     }
 }
 
