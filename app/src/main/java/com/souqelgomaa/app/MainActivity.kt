@@ -163,6 +163,11 @@ object Store {
 fun Context.toast(t: String) = Toast.makeText(this, t, Toast.LENGTH_SHORT).show()
 
 class MainActivity : ComponentActivity() {
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openFrom(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (showLastCrash(this)) return
@@ -172,6 +177,7 @@ class MainActivity : ComponentActivity() {
         }
         runCatching { Prefs.start(this) }
         runCatching { scheduleAlerts(this) }
+        if (savedInstanceState == null) openFrom(intent)
         setContent {
             val colors = if (dark) darkColorScheme(primary = Color(0xFF4FCB9F))
                          else lightColorScheme(primary = Green, background = Color(0xFFF4F7F5), surfaceVariant = Color.White, surfaceContainer = Color.White)
@@ -190,11 +196,20 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier.padding(32.dp).fillMaxWidth())
                     } else App()
                     if (!splash && userRole == "customer" && Config.shows("ai")) AssistantBubble()
-                    if (!splash && userRole == "customer" && Config.shows("chat")) ChatBubble()
+                    if (!splash && userRole == "customer" && !isSupport && Config.shows("chat")) SupportBubble()
                   }
                 }
             }
         }
+    }
+}
+
+// الضغط على إشعار الموبايل يفتح المكان بتاعه
+private fun openFrom(intent: Intent?) {
+    when (val target = intent?.getStringExtra("open")) {
+        "support" -> supportOpen = true
+        "support_panel" -> supportPanelRequest = true
+        "notifications", "messages", "chat" -> sheet = target
     }
 }
 
@@ -207,7 +222,8 @@ fun App() {
     val panels = listOfNotNull(
         if (userRole == "admin") Triple("admin_panel", "الإدارة", "👑") else null,
         if (isMerchant) Triple("merchant", "إدارة التاجر", "🏪") else null,
-        if (isCourier) Triple("courier", "المندوب", "🛵") else null)
+        if (isCourier) Triple("courier", "المندوب", "🛵") else null,
+        if (isSupport) Triple("support", "خدمة العملاء", "🎧") else null)
     val tabs = listOf(Triple("home", "الرئيسية", "🏠"), Triple("cats", "الأقسام", "🗂️"),
         Triple("favs", "المفضلة", "♡"), Triple("cart", "السلة", "🛒")) + panels +
         Triple("settings", "الإعدادات", "⚙️")
@@ -217,6 +233,13 @@ fun App() {
         else if (r in listOf("cart", "favs", "orders", "notifications", "messages", "admin")) sheet = r
         else if (r == "home") { nav.popBackStack("home", false) }
         else nav.navigate(r) { popUpTo("home"); launchSingleTop = true }
+    }
+    LaunchedEffect(supportPanelRequest, isSupport, userRole) {
+        if (supportPanelRequest && (isSupport || userRole == "admin")) {
+            kotlinx.coroutines.delay(300)
+            supportPanelRequest = false
+            go("support")
+        }
     }
     Scaffold(
         topBar = {
@@ -276,10 +299,11 @@ fun App() {
             }
         }
         // لو خرج من حسابه وهو جوه صفحة إدارة يرجع للمتجر
-        LaunchedEffect(userRole, isMerchant, isCourier) {
+        LaunchedEffect(userRole, isMerchant, isCourier, isSupport) {
             kotlinx.coroutines.delay(1500)
             val current = nav.currentDestination?.route
-            if ((current == "admin_panel" && userRole != "admin")) nav.popBackStack("home", false)
+            if ((current == "admin_panel" && userRole != "admin") ||
+                (current == "support" && !isSupport && userRole != "admin")) nav.popBackStack("home", false)
         }
         NavHost(nav, "home", Modifier.padding(pad)) {
             val open = { id: String -> sheet = "product:$id" }
@@ -312,6 +336,7 @@ fun App() {
             }
             composable("all") { ProductList(Store.products.filter(::inStore), open) }
             composable("admin_panel") { AdminScreen() }
+            composable("support") { SupportDesk() }
             composable("courier") { CourierScreen() }
             composable("merchant") { MerchantScreen { go("me") } }
             composable("settings") { SouqSettingsPage { go(it) } }
@@ -638,7 +663,10 @@ fun Account(guest: () -> Unit, orders: () -> Unit) {
                     // رقم موبايل: حساب مندوب أو تاجر
                     else auth.signInWithEmailAndPassword(staffEmail("courier", id), pass).addOnCompleteListener { first ->
                         if (first.isSuccessful) done(first)
-                        else auth.signInWithEmailAndPassword(staffEmail("merchant", id), pass).addOnCompleteListener { done(it) }
+                        else auth.signInWithEmailAndPassword(staffEmail("merchant", id), pass).addOnCompleteListener { second ->
+                            if (second.isSuccessful) done(second)
+                            else auth.signInWithEmailAndPassword(staffEmail("support", id), pass).addOnCompleteListener { done(it) }
+                        }
                     }
                 }
             }, Modifier.fillMaxWidth(), enabled = !busy) { Text(if (register) "إنشاء الحساب" else "تسجيل الدخول") }
@@ -761,13 +789,7 @@ fun Orders(shop: () -> Unit) {
                     if (o.text("courierName").isNotEmpty()) Text("🛵 المندوب: ${o.text("courierName")} — ${o.text("courierPhone")}")
                     if (at >= 0) LinearProgressIndicator(progress = { (at + 1f) / steps.size },
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
-                    if (o.text("status") == "delivered") Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("قيّم الطلب: ")
-                        (1..5).forEach { star ->
-                            Text(if (star <= o.num("customerRating")) "★" else "☆", color = Gold, fontSize = 28.sp,
-                                modifier = Modifier.clickable { o.reference.update("customerRating", star) }.padding(3.dp))
-                        }
-                    }
+                    if (o.text("status") == "delivered") RateOrder(o)
                     if (show) {
                         steps.forEachIndexed { i, step -> Text((if (i <= at) "✅ " else "⚪ ") + step.second) }
                         (o.get("items") as? List<*>)?.filterIsInstance<Map<*, *>>()?.forEach {
