@@ -231,6 +231,13 @@ fun StoreReport(merchant: DocumentSnapshot, store: FirebaseFirestore, close: () 
         Text("📄 كشف حساب $name", fontSize = 20.sp)
         MonthPicker(all, m) { m = it }
         Big("🖨️ طباعة الكشف / حفظ PDF") { printHtml(c, "كشف حساب $name", html()) }
+        Big("📤 مشاركة الكشف PDF") {
+            sharePdf(c, "كشف حساب $name", listOf("التاجر: ${merchant.text("name")} | ${merchant.text("phone")}",
+                "الفترة: ${m.ifEmpty { "الكل" }}"), listOf(
+                PdfSection("الملخص", listOf("البيان", "القيمة"), summary.map { listOf(it.first, it.second) }),
+                PdfSection("تفاصيل الأوردرات", orderHead, orderRows),
+                PdfSection("المنتجات المباعة", productHead, productRows)))
+        }
         summary.forEach { Text("${it.first}: ${it.second}") }
         Text("تفاصيل الأوردرات", fontSize = 18.sp)
         Table(orderHead.zip(listOf(150.dp, 170.dp, 90.dp, 90.dp, 80.dp, 80.dp)), orderRows.map { cells(it) })
