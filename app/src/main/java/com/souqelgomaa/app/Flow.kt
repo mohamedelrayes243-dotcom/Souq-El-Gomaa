@@ -73,10 +73,8 @@ fun sendOrder(order: Map<String, Any?>, area: String, merchants: List<String>, o
             val details = orderDetails(order, area)
             notifyUser(order["userId"]?.toString().orEmpty(), "✅ استلمنا طلبك", details)
             notifyUser(ADMIN_ID, "🔴 أوردر جديد", details)
-            // لو المنطقة ملهاش مندوب، يوصل لكل المناديب المقبولين
             if (courier != null) notifyUser(courier.id, "🔴 أوردر جديد", details)
-            else db.collection("couriers").whereEqualTo("status", "approved").get()
-                .addOnSuccessListener { s -> s.documents.forEach { notifyUser(it.id, "🔴 أوردر جديد", details) } }
+            else notifyUser(ADMIN_ID, "⚠️ مفيش مندوب للمنطقة", "$area — حدد مندوب للطلب ${order["code"]}")
             merchants.forEach { notifyUser(it, "🔴 أوردر جديد", details) }
             ok()
         }.addOnFailureListener { fail() }
