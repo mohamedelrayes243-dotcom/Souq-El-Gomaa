@@ -221,6 +221,7 @@ fun AdminScreen() {
     }
     val products = data["products"].orEmpty()
     val orders = data["orders"].orEmpty().sortedByDescending { it.text("code") }
+    LaunchedEffect(orders.size) { if (orders.isNotEmpty()) savePopular(orders) }
     val customers = data["customers"].orEmpty()
     val requests = data["requests"].orEmpty().filter { it.text("status") == "pending" }
     var tab by remember { mutableStateOf(0) }
@@ -284,6 +285,8 @@ fun AdminScreen() {
                     val keys = listOf("name" to "الاسم", "price" to "السعر", "stock" to "الكمية المتوفرة",
                         "description" to "الوصف", "specs" to "المواصفات (كل ميزة في سطر)")
                     var edit by remember(open) { mutableStateOf(keys.map { p.text(it.first) }) }
+                    var unit by remember(open) { mutableStateOf(p.text("unit").ifEmpty { "قطعة" }) }
+                    var sizes by remember(open) { mutableStateOf(readSizes(p.get("sizes")).map { amount(it.first) to amount(it.second) }) }
                     if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("حذف ${p.text("name")}؟") },
                         confirmButton = { TextButton({ confirm = false; p.reference.delete().addOnFailureListener(::fail) }) { Text("حذف") } },
                         dismissButton = { TextButton({ confirm = false }) { Text("رجوع") } })
@@ -308,12 +311,13 @@ fun AdminScreen() {
                             }
                             if (open) {
                                 keys.forEachIndexed { i, k -> Field(edit[i], k.second) { v -> edit = edit.toMutableList().also { it[i] = v } } }
+                                UnitFields(unit, { unit = it }, sizes) { sizes = it }
                                 Big("حفظ التعديلات") {
                                     val price = edit[1].toDoubleOrNull()
                                     val stock = edit[2].toIntOrNull()
                                     if (edit[0].isBlank() || price == null || stock == null) c.toast("راجع الاسم والسعر والكمية")
                                     else p.reference.update(mapOf("name" to edit[0].trim(), "price" to price, "stock" to stock,
-                                        "description" to edit[3], "specs" to edit[4]))
+                                        "description" to edit[3], "specs" to edit[4], "unit" to unit, "sizes" to sizesData(sizes)))
                                         .addOnSuccessListener { open = false; c.toast("اتحفظ") }.addOnFailureListener(::fail)
                                 }
                             }
@@ -406,11 +410,14 @@ private fun AddProduct(auth: FirebaseAuth, db: FirebaseFirestore) {
     var category by remember { mutableStateOf<Category?>(null) }
     var image by remember { mutableStateOf<android.net.Uri?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var unit by remember { mutableStateOf("قطعة") }
+    var sizes by remember { mutableStateOf(listOf<Pair<String, String>>()) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { image = it }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf("اسم المنتج", "السعر", "الكمية", "الوصف", "المواصفات (كل ميزة في سطر)").forEachIndexed { i, l ->
             Field(f[i], l) { v -> f = f.toMutableList().also { it[i] = v } }
         }
+        UnitFields(unit, { unit = it }, sizes) { sizes = it }
         Text("القسم: ${category?.name ?: "اختر"}")
         Row(Modifier.horizontalScroll(rememberScrollState())) {
             Store.categories.forEach { k -> FilterChip(category?.id == k.id, { category = k }, { Text(k.name) }, Modifier.padding(2.dp)) }
@@ -434,9 +441,10 @@ private fun AddProduct(auth: FirebaseAuth, db: FirebaseFirestore) {
                             }
                             db.collection("products").add(mapOf("name" to f[0].trim(), "price" to price, "stock" to stock,
                                 "description" to f[3], "specs" to f[4], "categoryId" to cat.id, "categoryName" to cat.name,
+                                "unit" to unit, "sizes" to sizesData(sizes),
                                 "image" to url, "imageUrl" to url, "active" to true, "showOnHome" to true,
                                 "discountActive" to false, "createdAt" to FieldValue.serverTimestamp())).addOnSuccessListener {
-                                c.toast("اتضاف المنتج"); f = List(5) { "" }; image = null; busy = false
+                                c.toast("اتضاف المنتج"); f = List(5) { "" }; sizes = emptyList(); image = null; busy = false
                             }.addOnFailureListener { busy = false; c.toast("تعذر الحفظ: ${it.message}") }
                         } catch (e: Exception) { busy = false; c.toast(e.message ?: "تعذر الرفع") }
                     }
@@ -468,7 +476,7 @@ private fun Request(r: DocumentSnapshot, auth: FirebaseAuth, db: FirebaseFiresto
                 val products = db.collection("products")
                 if (ok && type == "add") tx.set(products.document(), mapOf("name" to d["name"], "price" to d["price"],
                     "stock" to d["stock"], "categoryId" to d["categoryId"], "categoryName" to d["categoryName"],
-                    "description" to d["description"], "specs" to (d["specs"] ?: ""), "merchantId" to r.text("merchantId"), "restaurantId" to (d["restaurantId"] ?: ""), "image" to url, "imageUrl" to url, "active" to true,
+                    "description" to d["description"], "specs" to (d["specs"] ?: ""), "unit" to (d["unit"] ?: ""), "sizes" to (d["sizes"] ?: emptyList<Any>()), "merchantId" to r.text("merchantId"), "restaurantId" to (d["restaurantId"] ?: ""), "image" to url, "imageUrl" to url, "active" to true,
                     "discountActive" to false, "createdAt" to FieldValue.serverTimestamp()))
                 if (ok && type == "delete") tx.delete(products.document(r.text("productId")))
                 if (ok && type == "discount") tx.update(products.document(r.text("productId")), mapOf("discountActive" to true,
