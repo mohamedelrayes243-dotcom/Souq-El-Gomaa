@@ -7,6 +7,7 @@ import com.google.firebase.auth.FirebaseAuth
 var userRole by mutableStateOf("customer")
 var isMerchant by mutableStateOf(false)
 var isCourier by mutableStateOf(false)
+var isSupport by mutableStateOf(false)
 
 @Composable
 fun WatchRole() {
@@ -20,9 +21,11 @@ fun WatchRole() {
         userRole = if (uid == ADMIN_ID) "admin" else "customer"
         isMerchant = false
         isCourier = false
+        isSupport = false
         val id = uid
         val listeners = if (id == null || id == ADMIN_ID) emptyList() else listOf(
             db.collection("couriers").document(id).addSnapshotListener { s, _ -> isCourier = s?.getString("status") == "approved" },
+            db.collection("support_agents").document(id).addSnapshotListener { s, _ -> isSupport = s?.getString("status") == "approved" },
             db.collection("staff").document(id).addSnapshotListener { s, _ ->
                 isMerchant = s?.getString("role") == "merchant" && s.getString("status") == "approved"
             }
