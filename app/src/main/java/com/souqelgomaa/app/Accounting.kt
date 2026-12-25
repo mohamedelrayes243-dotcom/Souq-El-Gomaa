@@ -155,3 +155,86 @@ fun AccountingAdmin(store: FirebaseFirestore) {
         }
     }
 }
+
+
+// كشف حساب متجر واحد مع الطباعة
+@Composable
+fun StoreReport(merchant: DocumentSnapshot, store: FirebaseFirestore, close: () -> Unit) {
+    val c = LocalContext.current
+    val id = merchant.id
+    val name = merchant.text("storeName").ifEmpty { merchant.text("name") }
+    val orders = liveDocs("repOrders$id") { store.collection("orders").whereArrayContains("merchantIds", id) }
+    val rate = liveDocs("repRates$id") { store.collection("merchants") }.find { it.id == id }?.num("commission") ?: 0.0
+    val paid = liveDocs("repPaid$id") { store.collection("settlements").whereEqualTo("merchantId", id) }
+    val ads = liveDocs("repAds$id") { store.collection("ads").whereEqualTo("merchantId", id) }
+    var m by remember { mutableStateOf("") }
+    fun inMonth(d: DocumentSnapshot) = m.isEmpty() || month(d) == m
+    val all = orders.filter { items(it, id).isNotEmpty() }.sortedByDescending { it.text("code") }
+    val mine = all.filter(::inMonth)
+    val done = mine.filter { it.text("status") == "delivered" }
+    val returns = mine.filter { it.text("status") in listOf("returned", "failed") }
+    val sales = done.sumOf { amounts(it, id, rate).first }
+    val fee = done.sumOf { amounts(it, id, rate).second }
+    val adFee = ads.filter(::inMonth).sumOf { it.num("fee") }
+    val net = sales - fee - adFee
+    val settled = paid.filter(::inMonth).sumOf { it.num("amount") }
+
+    val summary = listOfNotNull(
+        "نسبة العمولة الحالية" to "${amount(rate)}%",
+        "الأوردرات الناجحة" to "${done.size}",
+        "المرتجعات وتعذر التسليم" to "${returns.size} (${money(returns.sumOf { amounts(it, id, rate).first })} ج.م)",
+        "الأوردرات الملغية" to "${mine.count { it.text("status") == "cancelled" }}",
+        "إجمالي المبيعات" to "${money(sales)} ج.م",
+        "العمولة المخصومة" to "${money(fee)} ج.م",
+        if (adFee > 0) "رسوم العروض المدفوعة" to "${money(adFee)} ج.م" else null,
+        "صافي إيراد التاجر" to "${money(net)} ج.م",
+        "المسدد للتاجر في الفترة" to "${money(settled)} ج.م",
+        if (m.isEmpty()) "المتبقي للتاجر" to "${money(net - settled)} ج.م" else null)
+
+    val orderHead = listOf("الأوردر", "التاريخ", "الحالة", "قيمة المتجر", "العمولة", "الصافي")
+    val orderRows = mine.map { o ->
+        val a = amounts(o, id, rate)
+        val ok = o.text("status") == "delivered"
+        listOf(o.text("code"), orderDate(o), ar(o.text("status")), money(a.first),
+            if (ok) money(a.second) else "-", if (ok) money(a.first - a.second) else "-")
+    }
+    val productHead = listOf("المنتج", "الكمية المباعة", "الإجمالي")
+    val productRows = done.flatMap { items(it, id) }.groupBy { "${it["name"]}" }.map { (product, lines) ->
+        val qty = lines.sumOf { n(it["qty"]) ?: 0.0 }
+        val total = lines.sumOf { (n(it["price"]) ?: 0.0) * (n(it["qty"]) ?: 0.0) }
+        Triple(product, qty, total)
+    }.sortedByDescending { it.second }.map { listOf(it.first, amount(it.second), money(it.third)) }
+
+    fun html(): String {
+        fun esc(s: String) = android.text.TextUtils.htmlEncode(s)
+        fun table(head: List<String>, rows: List<List<String>>) = "<table><thead><tr>" +
+            head.joinToString("") { "<th>${esc(it)}</th>" } + "</tr></thead><tbody>" +
+            rows.joinToString("") { row -> "<tr>" + row.joinToString("") { "<td>${esc(it)}</td>" } + "</tr>" } +
+            "</tbody></table>"
+        val today = java.text.SimpleDateFormat("yyyy/MM/dd", java.util.Locale.US).format(java.util.Date())
+        return "<html dir=\"rtl\" lang=\"ar\"><head><meta charset=\"utf-8\"><style>" +
+            "body{font-family:sans-serif;font-size:12px}table{width:100%;border-collapse:collapse;margin:8px 0}" +
+            "th,td{border:1px solid #999;padding:5px;text-align:right}th{background:#eee}</style></head><body>" +
+            "<h2>سوق الجمعة - كشف حساب ${esc(name)}</h2>" +
+            "<p>التاجر: ${esc(merchant.text("name"))} | ${esc(merchant.text("phone"))}<br>" +
+            "الفترة: ${m.ifEmpty { "الكل" }} | تاريخ الطباعة: $today</p>" +
+            table(listOf("البيان", "القيمة"), summary.map { listOf(it.first, it.second) }) +
+            "<h3>تفاصيل الأوردرات</h3>" + table(orderHead, orderRows) +
+            "<h3>المنتجات المباعة</h3>" + table(productHead, productRows) + "</body></html>"
+    }
+
+    fun cells(row: List<String>): List<@Composable () -> Unit> =
+        row.map<String, @Composable () -> Unit> { t -> { Text(t, fontSize = 12.sp) } }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        TextButton(close) { Text("← رجوع لجدول التجار") }
+        Text("📄 كشف حساب $name", fontSize = 20.sp)
+        MonthPicker(all, m) { m = it }
+        Big("🖨️ طباعة الكشف / حفظ PDF") { printHtml(c, "كشف حساب $name", html()) }
+        summary.forEach { Text("${it.first}: ${it.second}") }
+        Text("تفاصيل الأوردرات", fontSize = 18.sp)
+        Table(orderHead.zip(listOf(150.dp, 170.dp, 90.dp, 90.dp, 80.dp, 80.dp)), orderRows.map { cells(it) })
+        Text("المنتجات المباعة", fontSize = 18.sp)
+        Table(productHead.zip(listOf(170.dp, 100.dp, 100.dp)), productRows.map { cells(it) })
+    }
+}
