@@ -93,7 +93,7 @@ fun CourierScreen() {
         item { Text("أوردراتي") }
         item {
             val status = mapOf("pending" to "مستني", "confirmed" to "مؤكد", "preparing" to "بيتجهز", "ready" to "جاهز",
-                "shipped" to "في الطريق", "delivered" to "اتسلم", "failed" to "فشل التسليم", "cancelled" to "ملغي")
+                "shipped" to "في الطريق", "delivered" to "اتسلم", "failed" to "فشل التسليم", "cancelled" to "ملغي", "returned" to "مرتجع")
             fun cell(t: String): @Composable () -> Unit = { Text(t) }
             Table(listOf("التاريخ" to 170.dp, "الطلب" to 170.dp, "العميل" to 100.dp, "المنطقة" to 110.dp,
                 "المبلغ" to 80.dp, "الحالة" to 90.dp),
@@ -116,6 +116,7 @@ fun CourierScreen() {
                 when {
                     status == "delivered" -> Text("✅ تم التسليم")
                     status == "cancelled" -> Text("ملغي")
+                    status == "returned" -> Text("↩️ مرتجع")
                     status == "failed" -> Text("❌ تعذر التسليم")
                     status == "shipped" -> {
                         TextButton({ move("delivered", "✅ تم التسليم") }) { Text("✅ تم التسليم") }
