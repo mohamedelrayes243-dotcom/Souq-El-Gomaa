@@ -68,30 +68,29 @@ fun CourierScreen() {
     var open by remember { mutableStateOf(listOf<DocumentSnapshot>()) }
     var mine by remember { mutableStateOf(listOf<DocumentSnapshot>()) }
     DisposableEffect(id) {
-        val a = db.collection("orders").whereIn("status", OPEN)
+        val a = db.collection("orders").whereEqualTo("courierId", "")
             .addSnapshotListener { s, _ -> if (s != null) open = s.documents }
         val b = db.collection("orders").whereEqualTo("courierId", id).addSnapshotListener { s, _ -> if (s != null) mine = s.documents }
         onDispose { a.remove(); b.remove() }
     }
     LazyColumn(contentPadding = PaddingValues(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { Text("أوردرات متاحة") }
-        val areas = (doc.get("areas") as? List<*>).orEmpty()
-        // مناطقي الأول، وجوه كل مجموعة الأحدث فوق
-        items(open.filter { it.text("courierId").isEmpty() }
-            .sortedWith(compareBy<DocumentSnapshot> { it.text("area") !in areas }.thenByDescending { at(it) }), key = { it.id }) { o ->
+        items(open.filter { it.text("status") in OPEN }.sortedByDescending { at(it) }, key = { it.id }) { o ->
             OrderCard(o) {
-                val claim = o.text("claimId")
-                if (claim.isEmpty()) TextButton({
-                    o.reference.update(mapOf("claimId" to id, "claimName" to doc.text("name"), "claimPhone" to doc.text("phone")))
-                        .addOnFailureListener(::fail)
-                }) { Text("طلب استلام الأوردر") }
-                else Text(if (claim == id) "مستني موافقة المدير" else "مندوب تاني طلبه")
+                TextButton({
+                    o.reference.update("courierId", id, "courierName", doc.text("name"), "courierPhone", doc.text("phone"))
+                        .addOnSuccessListener {
+                            val who = "المندوب ${doc.text("name")} (${doc.text("phone")}) استلم الطلب ${o.text("code")}"
+                            (listOf(o.text("userId"), ADMIN_ID) + (o.get("merchantIds") as? List<*>).orEmpty().map { "$it" })
+                                .forEach { notifyUser(it, "🛵 مندوب للأوردر", who) }
+                        }.addOnFailureListener(::fail)
+                }) { Text("استلام الأوردر") }
             }
         }
         item { Text("أوردراتي") }
         item {
             val status = mapOf("pending" to "مستني", "confirmed" to "مؤكد", "preparing" to "بيتجهز", "ready" to "جاهز",
-                "shipped" to "في الطريق", "delivered" to "اتسلم", "cancelled" to "ملغي")
+                "shipped" to "في الطريق", "delivered" to "اتسلم", "failed" to "فشل التسليم", "cancelled" to "ملغي")
             fun cell(t: String): @Composable () -> Unit = { Text(t) }
             Table(listOf("التاريخ" to 170.dp, "الطلب" to 170.dp, "العميل" to 100.dp, "المنطقة" to 110.dp,
                 "المبلغ" to 80.dp, "الحالة" to 90.dp),
@@ -104,15 +103,21 @@ fun CourierScreen() {
             OrderCard(o) {
                 val status = o.text("status")
                 fun move(next: String, title: String) {
-                    o.reference.update("status", next)
-                        .addOnSuccessListener { notifyUser(o.text("userId"), title, o.text("code")) }
-                        .addOnFailureListener(::fail)
+                    o.reference.update("status", next).addOnSuccessListener {
+                        val merchants = (o.get("merchantIds") as? List<*>).orEmpty().map { "$it" }
+                        notifyUser(o.text("userId"), title, o.text("code") + if (next == "delivered") " — قيّم الطلب من «طلباتي»" else "")
+                        if (next != "shipped") (merchants + ADMIN_ID).forEach { notifyUser(it, title, "الأوردر ${o.text("code")}") }
+                    }.addOnFailureListener(::fail)
                 }
                 val noMerchant = (o.get("merchantIds") as? List<*>).isNullOrEmpty()
                 when {
                     status == "delivered" -> Text("✅ تم التسليم")
                     status == "cancelled" -> Text("ملغي")
-                    status == "shipped" -> TextButton({ move("delivered", "✅ تم تسليم طلبك") }) { Text("تم التسليم") }
+                    status == "failed" -> Text("❌ تعذر التسليم")
+                    status == "shipped" -> {
+                        TextButton({ move("delivered", "✅ تم التسليم") }) { Text("✅ تم التسليم") }
+                        TextButton({ move("failed", "❌ تعذر التسليم") }) { Text("تعذر التسليم") }
+                    }
                     status == "ready" || noMerchant -> TextButton({ move("shipped", "🚚 طلبك في الطريق") }) { Text("استلمته وفي الطريق") }
                     else -> Text("⏳ مستني التاجر يجهزه")
                 }
