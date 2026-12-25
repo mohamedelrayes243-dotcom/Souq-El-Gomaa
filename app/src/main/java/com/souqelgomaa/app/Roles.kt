@@ -312,7 +312,9 @@ fun SouqPicker(products: List<DocumentSnapshot>, selected: String, pick: (String
     }
     Text("2) اختار المنتج")
     val ids = Store.categories.filter { it.parent == cat }.map { it.id } + cat
-    val list = products.filter { cat == "" || it.text("categoryId") in ids }
+    var q by remember { mutableStateOf("") }
+    SouqSearch(q, "ابحث عن منتج") { q = it }
+    val list = products.filter { (cat == "" || it.text("categoryId") in ids) && matches(q, it.text("name")) }
     if (list.isEmpty()) Text("مفيش منتجات هنا")
     Row(Modifier.horizontalScroll(rememberScrollState())) {
         list.forEach { p -> FilterChip(selected == p.id, { pick(p.id) }, { Text(p.text("name")) }, Modifier.padding(2.dp)) }
