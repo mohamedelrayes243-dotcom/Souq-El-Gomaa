@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.google.firebase.firestore.DocumentSnapshot
 
-private val SECTIONS = listOf("ads", "offers", "banner", "food")
+private val SECTIONS = listOf("banner", "cats", "offers", "promos", "best", "ads", "food")
 
 // إعدادات المتجر: بتتغير من لوحة المدير وتظهر فورًا من غير تحديث التطبيق
 object Config {
@@ -55,7 +55,7 @@ object Config {
             links = (d.get("links") as? List<*>)?.filterIsInstance<Map<*, *>>()
                 ?.map { l -> l.entries.associate { "${it.key}" to "${it.value}" } }.orEmpty()
             hidden = list("hidden")
-            val saved = list("order").filter { it in SECTIONS }
+            val saved = list("order2").filter { it in SECTIONS }
             order = saved + SECTIONS.filter { it !in saved }
             d.getString("color")?.toLongOrNull(16)?.let { Green = Color(0xFF000000 or it) }
         }
@@ -68,8 +68,11 @@ fun SouqSections(open: (String) -> Unit, go: (String) -> Unit) {
         Config.order.filter { it !in Config.hidden }.forEach { key ->
             when (key) {
                 "ads" -> HomeAds { go("all") }
-                "offers" -> HomeOffers(open)
-                "banner" -> Banner { go("all") }
+                "offers" -> TodayOffers(open, go)
+                "banner" -> HeroBanner { go("all") }
+                "cats" -> CategoryTiles(go)
+                "promos" -> PromoCards(go)
+                "best" -> BestSellers(open, go)
                 "food" -> Food { go("food") }
             }
         }
