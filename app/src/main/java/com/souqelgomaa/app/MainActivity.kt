@@ -196,12 +196,7 @@ class MainActivity : ComponentActivity() {
                     var splash by remember { mutableStateOf(true) }
                     var progress by remember { mutableStateOf(0f) }
                     LaunchedEffect(Unit) { for (i in 1..100) { kotlinx.coroutines.delay(50); progress = i / 100f }; splash = false }
-                    if (splash) Box(Modifier.fillMaxSize().background(Green), Alignment.BottomCenter) {
-                        AsyncImage("file:///android_asset/baack.jpg", Config.name, Modifier.fillMaxSize(),
-                            contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-                        LinearProgressIndicator(progress = { progress }, color = Gold,
-                            modifier = Modifier.navigationBarsPadding().padding(32.dp).fillMaxWidth())
-                    } else App()
+                    if (splash) Splash(progress) else App()
                     if (!splash && userRole == "customer" && Config.shows("ai")) AssistantBubble()
                     if (!splash && userRole == "customer" && !isSupport && Config.shows("chat")) SupportBubble()
                   }
@@ -404,16 +399,7 @@ fun Header(back: (() -> Unit)?, go: (String) -> Unit, route: String) {
     val name = user?.displayName.orEmpty().ifBlank { user?.email?.substringBefore("@") ?: "حسابي" }
     Column(Modifier.fillMaxWidth().background(Green).statusBarsPadding()) {
         TopBar(back, go, route, listOf("notifications", "messages").associateWith { (counts[it] ?: 0) + (news[it] ?: 0) })
-        if (route != "home" && base.any { it.first == route }) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-            strip.forEach { (r, t, icon) ->
-                Column(Modifier.width(item).clickable { go(r) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(icon, fontSize = 14.sp)
-                    Text(t, color = Color.White, fontSize = 10.sp, maxLines = 1)
-                    Box(Modifier.padding(top = 2.dp).fillMaxWidth(0.7f).height(2.dp)
-                        .background(if (r == route) Gold else Color.Transparent))
-                }
-            }
-        }
+
     }
 }
 
