@@ -48,7 +48,7 @@ fun TopBar(back: (() -> Unit)?, go: (String) -> Unit, route: String, counts: Map
                 onDispose { auth.removeAuthStateListener(l) }
             }
             LaunchedEffect(route) { name = auth.currentUser?.displayName.orEmpty() }
-            Text(name.ifBlank { if (auth.currentUser == null) "تسجيل الدخول" else "حسابي" }, Modifier.clickable { go("settings") }.padding(8.dp),
+            if (auth.currentUser != null) Text(name.ifBlank { auth.currentUser?.email?.substringBefore("@") ?: "حسابي" }, Modifier.clickable { go("settings") }.padding(8.dp),
                 color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
         listOf("messages" to Icons.Filled.Email, "notifications" to Icons.Filled.Notifications).forEach { (r, icon) ->
