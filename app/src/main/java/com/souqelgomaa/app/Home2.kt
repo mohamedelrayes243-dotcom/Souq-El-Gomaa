@@ -78,21 +78,15 @@ fun SunButton(text: String, onClick: () -> Unit) = Button(onClick, shape = Round
 fun HeroBanner(shop: () -> Unit) {
     val c = LocalContext.current
     // الصورة الأساسية بتظهر بس لو المدير مضافش صور
-    val slides = Config.slides.ifEmpty { listOf("") }
+    // الصورة بتختفي لوحدها لما مدتها تخلص
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(15000); now = System.currentTimeMillis() } }
+    val slides = Config.slides.filter { (Config.texts["end|$it"]?.toLongOrNull() ?: Long.MAX_VALUE) > now }.ifEmpty { listOf("") }
     var i by remember { mutableStateOf(0) }
     LaunchedEffect(slides.size) { while (slides.size > 1) { kotlinx.coroutines.delay(3500); i = (i + 1) % slides.size } }
     Box(Modifier.fillMaxWidth().padding(8.dp).aspectRatio(2.33f).clip(RoundedCornerShape(20.dp)).background(Green)) {
         slides.getOrNull(i % maxOf(slides.size, 1))?.let {
             AsyncImage(if (it.isEmpty()) Images.hero else it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        }
-        val onMain = slides.getOrNull(i % maxOf(slides.size, 1)) == ""
-        // الصورة الرئيسية مكتوب عليها العنوان، فبنحط عليها الزرار بس
-        if (!onMain && Config.shows("heroText")) Column(Modifier.align(Alignment.CenterStart).padding(14.dp)) {
-            Text(Config.t("heroTitle", "عروض هائلة"), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            Text(Config.t("heroSub", "في سوق الجمعة"), color = Sun, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        }
-        if (Config.shows("heroButton")) Box(Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 6.dp)) {
-            SunButton(Config.t("bannerButton", "تسوق الآن ←"), shop)
         }
         Row(Modifier.align(Alignment.BottomCenter).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             repeat(slides.size) { n ->
@@ -151,20 +145,23 @@ fun DealCard(p: Product, open: (String) -> Unit) {
 }
 
 @Composable
-fun Shelf(title: String, list: List<Product>, open: (String) -> Unit, all: () -> Unit) {
+fun Shelf(title: String, list: List<Product>, open: (String) -> Unit, all: () -> Unit, modifier: Modifier = Modifier) {
     if (list.isEmpty()) return
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f), fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        TextButton(all) { Text("عرض الكل ←") }
-    }
+    Column(modifier) {
+    Text(title, Modifier.padding(horizontal = 8.dp, vertical = 4.dp), fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     LazyRow(contentPadding = PaddingValues(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(list.take(10), key = { it.id }) { DealCard(it, open) }
+    }
     }
 }
 
 @Composable
-fun TodayOffers(open: (String) -> Unit, go: (String) -> Unit) =
-    Shelf(Config.t("offers", "عروض اليوم").trimStart { !it.isLetter() }, Store.products.filter { inStore(it) && it.sale < it.price }, open) { go("all") }
+fun TodayOffers(open: (String) -> Unit, go: (String) -> Unit) = Row(Modifier.fillMaxWidth()) {
+    // عروض اليوم ووصل حديثاً جنب بعض، وكل واحد بيتحرك يمين وشمال
+    Shelf(Config.t("offers", "عروض اليوم").trimStart { !it.isLetter() }, Store.products.filter { inStore(it) && it.sale < it.price }, open, {}, Modifier.weight(1f))
+    if (Config.shows("new")) Shelf(Config.t("new", "وصل حديثاً").trimStart { !it.isLetter() },
+        Store.products.filter(::inStore).sortedByDescending { it.createdAt }, open, {}, Modifier.weight(1f))
+}
 
 @Composable
 fun BestSellers(open: (String) -> Unit, go: (String) -> Unit) =
