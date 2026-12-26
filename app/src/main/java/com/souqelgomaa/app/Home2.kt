@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package com.souqelgomaa.app
 
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.filled.Search
@@ -75,7 +76,7 @@ fun SunButton(text: String, onClick: () -> Unit) = Button(onClick, shape = Round
 }
 
 @Composable
-fun HeroBanner(shop: () -> Unit) {
+fun HeroBanner(go: (String) -> Unit) {
     val c = LocalContext.current
     // الصورة الأساسية بتظهر بس لو المدير مضافش صور
     // الصورة بتختفي لوحدها لما مدتها تخلص
@@ -84,9 +85,13 @@ fun HeroBanner(shop: () -> Unit) {
     val slides = Config.slides.filter { (Config.texts["end|$it"]?.toLongOrNull() ?: Long.MAX_VALUE) > now }.ifEmpty { listOf("") }
     var i by remember { mutableStateOf(0) }
     LaunchedEffect(slides.size) { while (slides.size > 1) { kotlinx.coroutines.delay(3500); i = (i + 1) % slides.size } }
-    Box(Modifier.fillMaxWidth().padding(8.dp).aspectRatio(2.33f).clip(RoundedCornerShape(20.dp)).background(Green)) {
+    Box(Modifier.fillMaxWidth().padding(8.dp).aspectRatio(2.33f).clip(RoundedCornerShape(20.dp)).background(Green)
+        .clickable { go(Config.texts["link|${slides[i % slides.size]}"].orEmpty().ifEmpty { "all" }) }) {
         slides.getOrNull(i % maxOf(slides.size, 1))?.let {
             AsyncImage(if (it.isEmpty()) Images.hero else it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
+        if (Config.shows("heroButton")) Box(Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 6.dp)) {
+            SunButton(Config.t("bannerButton", "تسوق العرض ←")) { go(Config.texts["link|${slides[i % slides.size]}"].orEmpty().ifEmpty { "all" }) }
         }
         Row(Modifier.align(Alignment.BottomCenter).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             repeat(slides.size) { n ->
@@ -148,7 +153,7 @@ fun DealCard(p: Product, open: (String) -> Unit) {
 fun Shelf(title: String, list: List<Product>, open: (String) -> Unit, modifier: Modifier = Modifier, all: () -> Unit) {
     if (list.isEmpty()) return
     Column(modifier) {
-    Text(title, Modifier.padding(horizontal = 8.dp, vertical = 4.dp), fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    SectionTitle(title, all)
     LazyRow(contentPadding = PaddingValues(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(list.take(10), key = { it.id }) { DealCard(it, open) }
     }
@@ -158,9 +163,9 @@ fun Shelf(title: String, list: List<Product>, open: (String) -> Unit, modifier: 
 @Composable
 fun TodayOffers(open: (String) -> Unit, go: (String) -> Unit) = Row(Modifier.fillMaxWidth()) {
     // عروض اليوم ووصل حديثاً جنب بعض، وكل واحد بيتحرك يمين وشمال
-    Shelf(Config.t("offers", "عروض اليوم").trimStart { !it.isLetter() }, Store.products.filter { inStore(it) && it.sale < it.price }, open, Modifier.weight(1f)) {}
+    Shelf(Config.t("offers", "عروض اليوم").trimStart { !it.isLetter() }, Store.products.filter { inStore(it) && it.sale < it.price }, open, Modifier.weight(1f)) { go("list/offers") }
     if (Config.shows("new")) Shelf(Config.t("new", "وصل حديثاً").trimStart { !it.isLetter() },
-        Store.products.filter(::inStore).sortedByDescending { it.createdAt }, open, Modifier.weight(1f)) {}
+        Store.products.filter(::inStore).sortedByDescending { it.createdAt }, open, Modifier.weight(1f)) { go("list/new") }
 }
 
 @Composable
@@ -239,3 +244,12 @@ fun NewLookSettings(save: (Map<String, Any>) -> Unit) {
         }
     }
 }
+// عنوان القسم وجنبه سهم بنفس شكل أيقونات القائمة اللي تحت
+@Composable
+fun SectionTitle(text: String, onClick: (() -> Unit)? = null) =
+    Row(Modifier.clickable(enabled = onClick != null) { onClick?.invoke() }.padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        if (onClick != null) Icon(Icons.Filled.ArrowBack, "عرض $text", Modifier.padding(start = 4.dp).size(20.dp),
+            tint = MaterialTheme.colorScheme.onSurface)
+    }
