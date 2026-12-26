@@ -145,7 +145,7 @@ fun DealCard(p: Product, open: (String) -> Unit) {
 }
 
 @Composable
-fun Shelf(title: String, list: List<Product>, open: (String) -> Unit, all: () -> Unit, modifier: Modifier = Modifier) {
+fun Shelf(title: String, list: List<Product>, open: (String) -> Unit, modifier: Modifier = Modifier, all: () -> Unit) {
     if (list.isEmpty()) return
     Column(modifier) {
     Text(title, Modifier.padding(horizontal = 8.dp, vertical = 4.dp), fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
@@ -158,9 +158,9 @@ fun Shelf(title: String, list: List<Product>, open: (String) -> Unit, all: () ->
 @Composable
 fun TodayOffers(open: (String) -> Unit, go: (String) -> Unit) = Row(Modifier.fillMaxWidth()) {
     // عروض اليوم ووصل حديثاً جنب بعض، وكل واحد بيتحرك يمين وشمال
-    Shelf(Config.t("offers", "عروض اليوم").trimStart { !it.isLetter() }, Store.products.filter { inStore(it) && it.sale < it.price }, open, {}, Modifier.weight(1f))
+    Shelf(Config.t("offers", "عروض اليوم").trimStart { !it.isLetter() }, Store.products.filter { inStore(it) && it.sale < it.price }, open, Modifier.weight(1f)) {}
     if (Config.shows("new")) Shelf(Config.t("new", "وصل حديثاً").trimStart { !it.isLetter() },
-        Store.products.filter(::inStore).sortedByDescending { it.createdAt }, open, {}, Modifier.weight(1f))
+        Store.products.filter(::inStore).sortedByDescending { it.createdAt }, open, Modifier.weight(1f)) {}
 }
 
 @Composable
