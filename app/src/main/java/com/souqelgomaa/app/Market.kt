@@ -1,11 +1,19 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package com.souqelgomaa.app
 
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.Alignment
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.background
 import coil.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -34,15 +42,41 @@ fun MarketScreen(open: (String) -> Unit) {
     val markets = liveDocs("markets") { db.collection("restaurants").whereEqualTo("active", true) }.filter { it.text("type") == "market" }
     var chosen by rememberSaveable { mutableStateOf("") }
     var section by rememberSaveable { mutableStateOf("") }
+    var q by rememberSaveable { mutableStateOf("") }
     val current = markets.find { it.id == chosen }
-    if (current == null) LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item { Text(if (markets.isEmpty()) "لسه مفيش سوبر ماركت" else "اختار السوبر ماركت", fontSize = 20.sp) }
-        items(markets, key = { it.id }) { m ->
-            Card(Modifier.fillMaxWidth().clickable { chosen = m.id; section = "" }) {
-                if (m.text("image").isNotEmpty()) AsyncImage(m.text("image"), null, Modifier.fillMaxWidth().height(120.dp), contentScale = ContentScale.Crop)
-                Text("🛒 ${m.text("name")}", Modifier.padding(12.dp), fontSize = 18.sp)
-                Text(m.text("address"), Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp))
+    if (current == null) LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        item(span = { GridItemSpan(2) }) {
+            Column {
+                OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(16.dp),
+                    placeholder = { Text("ابحث عن سوبر ماركت أو منتج...") }, leadingIcon = { Icon(Icons.Filled.Search, null) })
+                Text("اختار السوبر ماركت", Modifier.padding(top = 14.dp), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Green)
+                Text(if (markets.isEmpty()) "لسه مفيش سوبر ماركت" else "تصفح المتاجر المتاحة")
             }
+        }
+        items(markets.filter { m -> matches(q, m.text("name"), m.text("address")) ||
+            Store.products.any { it.extra["restaurantId"] == m.id && productMatches(q, it) } }, key = { it.id }) { m ->
+            Card(Modifier.clickable { chosen = m.id; section = "" }, shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Box(Modifier.fillMaxWidth().height(120.dp)) {
+                    if (m.text("image").isNotEmpty()) AsyncImage(m.text("image"), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    else Text("🛒", Modifier.align(Alignment.Center), fontSize = 48.sp)
+                    val open_ = m.getBoolean("open") != false
+                    Tag(if (open_) "مفتوح" else "مغلق", if (open_) Green else Color.Gray, Color.White, Modifier.align(Alignment.TopStart))
+                    if (m.getBoolean("fast") == true) Tag("توصيل سريع", Sun, Color(0xFF0B3D2E), Modifier.align(Alignment.TopEnd))
+                }
+                Column(Modifier.padding(10.dp)) {
+                    Text(m.text("name"), fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text("📍 ${m.text("address")}", fontSize = 12.sp, maxLines = 1)
+                    Text(listOfNotNull(m.text("time").takeIf { it.isNotEmpty() }?.let { "⏱ $it دقيقة" },
+                        m.text("stars").takeIf { it.isNotEmpty() }?.let { "⭐ $it" }).joinToString(" • "), fontSize = 12.sp, maxLines = 1)
+                }
+            }
+        }
+        val promo = Config.texts["marketBanner"].orEmpty()
+        if (promo.isNotEmpty()) item(span = { GridItemSpan(2) }) {
+            Text(promo, Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Sun).padding(16.dp),
+                color = Color(0xFF0B3D2E), fontSize = 17.sp, fontWeight = FontWeight.Bold)
         }
     } else {
         val items = Store.products.filter { it.extra["restaurantId"] == current.id }
@@ -51,7 +85,12 @@ fun MarketScreen(open: (String) -> Unit) {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
                 (listOf("") + MARKET_SECTIONS).forEach { s -> FilterChip(section == s, { section = s }, { Text(s.ifEmpty { "الكل" }) }, Modifier.padding(3.dp)) }
             }
-            key(current.id, section) { ProductList(items.filter { section.isEmpty() || it.extra["section"] == section }, open) }
+            key(current.id, section) { ProductList(items.filter { section.isEmpty() || it.extra["section"] == section }, open, compact = true) }
         }
     }
 }
+
+@Composable
+private fun Tag(text: String, back: Color, ink: Color, modifier: Modifier) =
+    Text(text, modifier.padding(6.dp).clip(RoundedCornerShape(8.dp)).background(back).padding(horizontal = 6.dp, vertical = 2.dp),
+        color = ink, fontSize = 11.sp, fontWeight = FontWeight.Bold)
