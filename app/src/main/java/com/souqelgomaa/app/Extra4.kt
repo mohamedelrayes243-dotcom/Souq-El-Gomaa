@@ -55,7 +55,7 @@ fun QuickList(kind: String, open: (String) -> Unit) {
 fun NewAndBest(open: (String) -> Unit, go: (String) -> Unit) {
     val all = Store.products.filter(::inStore)
     Column {
-        if (Config.shows("new")) Shelf(Config.t("new", "وصل حديثاً").trimStart { !it.isLetter() }, newest(all), open) { go("list/new") }
+        if (Config.shows("new") && !Config.shows("offers")) Shelf(Config.t("new", "وصل حديثاً").trimStart { !it.isLetter() }, newest(all), open) { go("list/new") }
         if (Config.shows("best")) Shelf(Config.t("best", "الأكثر مبيعاً").trimStart { !it.isLetter() }, byDemand(all, popularity()), open) { go("list/best") }
     }
 }
@@ -72,7 +72,7 @@ fun AdTiles(open: (String) -> Unit, go: (String) -> Unit) {
     }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(30000); now = System.currentTimeMillis() } }
     Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(Triple("food", "المطاعم", "food"), Triple("cats", "الأقسام", "cats")).filter { Config.shows("tile:ad_${it.first}") }.forEach { (slot, label, route) ->
+        listOf(Triple("food", "المطاعم", "food"), Triple("market", "سوبر ماركت", "market"), Triple("cats", "الأقسام", "cats")).filter { Config.shows("tile:ad_${it.first}") }.forEach { (slot, label, route) ->
             val ad = ads.firstOrNull {
                 it.getString("slot") == slot && (it.getTimestamp("endAt")?.toDate()?.time ?: Long.MAX_VALUE) > now
             }
@@ -82,10 +82,18 @@ fun AdTiles(open: (String) -> Unit, go: (String) -> Unit) {
             }, Alignment.Center) {
                 val picture = ad?.text("image") ?: Config.texts["tileImage:ad_$slot"].orEmpty()
                 if (picture.isNotEmpty()) AsyncImage(picture, label, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                Text(ad?.text("title")?.ifEmpty { label } ?: label, Modifier.align(if (picture.isNotEmpty()) Alignment.BottomCenter else Alignment.Center)
-                    .padding(5.dp).clip(RoundedCornerShape(50)).background(Sun).padding(horizontal = 14.dp, vertical = 4.dp),
-                    color = Color(0xFF0B3D2E), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(Config.texts["tileLabel:$slot"].orEmpty().ifEmpty { label }, Modifier.align(if (picture.isNotEmpty()) Alignment.BottomCenter else Alignment.Center)
+                    .padding(5.dp).clip(RoundedCornerShape(50)).background(Config.texts["tileColor"]?.toLongOrNull(16)?.let { Color(0xFF000000 or it) } ?: Green).padding(horizontal = 8.dp, vertical = 4.dp),
+                    color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
         }
     }
+}
+
+@Composable
+fun ProductsBanner() = Column(Modifier.fillMaxWidth().padding(8.dp).clip(RoundedCornerShape(20.dp)).background(Green).padding(18.dp),
+    horizontalAlignment = Alignment.CenterHorizontally) {
+    Text("سوق الجمعة", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+    Text("أفضل الخصومات", Modifier.padding(top = 6.dp).clip(RoundedCornerShape(50)).background(Sun).padding(horizontal = 16.dp, vertical = 4.dp),
+        color = Color(0xFF0B3D2E), fontSize = 15.sp, fontWeight = FontWeight.Bold)
 }
