@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.google.firebase.firestore.DocumentSnapshot
 
-private val SECTIONS = listOf("banner", "cats", "offers", "promos", "new", "best", "ads", "food", "banner2", "tall1", "tall2", "tall3")
+private val SECTIONS = listOf("banner", "cats", "offers", "promos", "new", "best", "ads", "offersbanner", "food", "banner2", "tall1", "tall2", "tall3")
 
 // إعدادات المتجر: بتتغير من لوحة المدير وتظهر فورًا من غير تحديث التطبيق
 object Config {
@@ -67,17 +67,20 @@ object Config {
 @Composable
 fun SouqSections(open: (String) -> Unit, go: (String) -> Unit) {
     Column {
+        if (Config.shows("tiles")) AdTiles(open) { go(it) }
         Config.order.filter { it !in Config.hidden }.forEach { key ->
             when (key) {
-                "ads" -> HomeAds { go("all") }
+                "ads" -> HomeAds(open)
                 "offers" -> TodayOffers(open, go)
                 "banner" -> HeroBanner { go("all") }
                 "cats" -> CategoryTiles(go)
                 "promos" -> PromoCards(go)
-                "new" -> NewArrivals(open, go)
+                "new" -> NewAndBest(open)
                 "banner2" -> LowerBanner { go("all") }
+                "offersbanner" -> coil.compose.AsyncImage(Images.offers, "عروض اليوم", Modifier.fillMaxWidth().padding(8.dp)
+                    .aspectRatio(734f / 207f).clickable { go("list/offers") }, contentScale = ContentScale.Fit)
                 "tall1", "tall2", "tall3" -> TallBanner(key) { go("all") }
-                "best" -> BestSellers(open, go)
+                "best" -> if (!Config.shows("new")) NewAndBest(open) else Unit
                 "food" -> Food { go("food") }
             }
         }
@@ -87,7 +90,7 @@ fun SouqSections(open: (String) -> Unit, go: (String) -> Unit) {
 
 // إعلانات المدير: بتظهر لحد وقت انتهائها
 @Composable
-private fun HomeAds(open: () -> Unit) {
+private fun HomeAds(open: (String) -> Unit) {
     var ads by remember { mutableStateOf(listOf<DocumentSnapshot>()) }
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     DisposableEffect(Unit) {
@@ -97,14 +100,14 @@ private fun HomeAds(open: () -> Unit) {
     }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1000); now = System.currentTimeMillis() } }
     Column {
-        ads.forEach { a ->
+        ads.filter { it.getString("slot").orEmpty() !in listOf("food", "cats") }.forEach { a ->
             val left = ((a.getTimestamp("endAt")?.toDate()?.time ?: 0L) - now) / 1000
             val start = a.getTimestamp("createdAt")?.toDate()?.time
             val end = a.getTimestamp("endAt")?.toDate()?.time ?: 0L
             val total = if (start != null && end > start) (end - start) / 1000 else left
             val progress by animateFloatAsState((left.toFloat() / total.coerceAtLeast(1)).coerceIn(0f, 1f),
                 tween(1000, easing = LinearEasing), label = "ad")
-            if (left > 0) Card(Modifier.fillMaxWidth().padding(6.dp).clickable { open() }, shape = RoundedCornerShape(20.dp)) {
+            if (left > 0) Card(Modifier.fillMaxWidth().padding(6.dp).clickable { open(a.text("productId")) }, shape = RoundedCornerShape(20.dp)) {
                 Box(Modifier.fillMaxWidth().height(180.dp), Alignment.BottomCenter) {
                     AsyncImage(a.text("image"), a.text("title"), Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     Text(a.text("title"), Modifier.padding(10.dp).clip(RoundedCornerShape(16.dp))
