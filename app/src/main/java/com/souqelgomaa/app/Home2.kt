@@ -1,6 +1,12 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package com.souqelgomaa.app
 
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -29,18 +35,22 @@ var headerQuery by mutableStateOf("")
 @Composable
 fun TopBar(back: (() -> Unit)?, go: (String) -> Unit, route: String, counts: Map<String, Int>) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        // السلة فقط على اليمين
+        IconButton({ go("cart") }, Modifier.clip(CircleShape).background(Color.White)) {
+            BadgedBox(badge = { if (Store.cart.size > 0) Badge(containerColor = Color(0xFFD32F2F), contentColor = Color.White) { Text("${Store.cart.size}") } }) {
+                Icon(Icons.Filled.ShoppingCart, "السلة", tint = Color(0xFF10233F))
+            }
+        }
         if (back != null) IconButton(back) { Text("➡️") }
-        else Text("📍 ${Config.t("city", "الشرقية")}", Modifier.padding(6.dp), color = Color.White, fontSize = 13.sp)
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("🛍️ ${Config.name}", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             Text(Config.t("subtitle", "كل احتياجاتك في مكان واحد"), color = Color.White, fontSize = 11.sp, maxLines = 1)
         }
-        IconButton({ dark = !dark; Prefs.save() }) { Text(if (dark) "☀️" else "🌙") }
-        listOf("messages" to "💬", "notifications" to "🔔").forEach { (r, icon) ->
+        listOf("messages" to Icons.Filled.Email, "notifications" to Icons.Filled.Notifications).forEach { (r, icon) ->
             val n = counts[r] ?: 0
             IconButton({ go(r) }) {
                 BadgedBox(badge = { if (n > 0) Badge(containerColor = Color(0xFFD32F2F), contentColor = Color.White) { Text("$n") } }) {
-                    Text(icon, fontSize = 20.sp)
+                    Icon(icon, r, tint = Color.White)
                 }
             }
         }
@@ -63,16 +73,21 @@ fun SunButton(text: String, onClick: () -> Unit) = Button(onClick, shape = Round
 fun HeroBanner(shop: () -> Unit) {
     val c = LocalContext.current
     val local = remember { c.assets.list("slides")?.sorted().orEmpty().map { "file:///android_asset/slides/$it" } }
-    val slides = Config.slides.ifEmpty { local }
+    val main = "file:///android_asset/hero.jpg"
+    val slides = (if (Config.shows("defaultSlide")) listOf(main) else emptyList()) + Config.slides.ifEmpty { if (Config.shows("defaultSlide")) emptyList() else local }
     var i by remember { mutableStateOf(0) }
     LaunchedEffect(slides.size) { while (slides.size > 1) { kotlinx.coroutines.delay(3500); i = (i + 1) % slides.size } }
-    Box(Modifier.fillMaxWidth().height(200.dp).padding(8.dp).clip(RoundedCornerShape(20.dp)).background(Green)) {
+    Box(Modifier.fillMaxWidth().padding(8.dp).aspectRatio(2.33f).clip(RoundedCornerShape(20.dp)).background(Green)) {
         slides.getOrNull(i % maxOf(slides.size, 1))?.let {
             AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         }
-        if (Config.shows("heroText")) Column(Modifier.align(Alignment.CenterStart).padding(14.dp)) {
-            Text(Config.t("heroTitle", "عروض هائلة"), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-            Text(Config.t("heroSub", "في سوق الجمعة"), color = Sun, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        val onMain = slides.getOrNull(i % maxOf(slides.size, 1)) == main
+        // الصورة الرئيسية مكتوب عليها العنوان، فبنحط عليها الزرار بس
+        if (!onMain && Config.shows("heroText")) Column(Modifier.align(Alignment.CenterStart).padding(14.dp)) {
+            Text(Config.t("heroTitle", "عروض هائلة"), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text(Config.t("heroSub", "في سوق الجمعة"), color = Sun, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        }
+        if (Config.shows("heroButton")) Box(Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 6.dp)) {
             SunButton(Config.t("bannerButton", "تسوق الآن ←"), shop)
         }
         Row(Modifier.align(Alignment.BottomCenter).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -85,9 +100,9 @@ fun HeroBanner(shop: () -> Unit) {
 
 @Composable
 private fun Tile(icon: String, name: String, image: String = "", onClick: () -> Unit) {
-    Card(Modifier.width(84.dp).clickable { onClick() }, shape = RoundedCornerShape(16.dp)) {
+    Card(Modifier.width(68.dp).clickable { onClick() }, shape = RoundedCornerShape(16.dp)) {
         Column(Modifier.fillMaxWidth().padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(56.dp), Alignment.Center) {
+            Box(Modifier.size(42.dp), Alignment.Center) {
                 if (image.isNotEmpty()) AsyncImage(image, name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
                 else Text(icon.ifEmpty { "🛍️" }, fontSize = 32.sp)
             }
@@ -109,9 +124,9 @@ fun CategoryTiles(go: (String) -> Unit) {
 
 @Composable
 private fun DealCard(p: Product, open: (String) -> Unit) {
-    Card(Modifier.width(132.dp).clickable { open(p.id) }, shape = RoundedCornerShape(16.dp)) {
+    Card(Modifier.width(108.dp).clickable { open(p.id) }, shape = RoundedCornerShape(16.dp)) {
         Box {
-            AsyncImage(p.image, p.name, Modifier.fillMaxWidth().height(110.dp).padding(6.dp), contentScale = ContentScale.Fit)
+            AsyncImage(p.image, p.name, Modifier.fillMaxWidth().height(84.dp).padding(6.dp), contentScale = ContentScale.Fit)
             if (p.sale < p.price && p.price > 0) Badge(Modifier.padding(6.dp), containerColor = Color(0xFFD32F2F), contentColor = Color.White) {
                 Text("-${Math.round((1 - p.sale / p.price) * 100)}%")
             }
@@ -120,8 +135,11 @@ private fun DealCard(p: Product, open: (String) -> Unit) {
             Text(p.name, maxLines = 1, fontSize = 13.sp)
             Text("${p.sale} ج.م", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
             Text(if (p.sale < p.price) "${p.price} ج.م" else " ", fontSize = 11.sp, textDecoration = TextDecoration.LineThrough)
-            Button({ addToCart(p) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Sun, contentColor = Color(0xFF0B3D2E))) { Text("🛒") }
+            Button({ addToCart(p) }, Modifier.fillMaxWidth().height(28.dp), shape = RoundedCornerShape(8.dp),
+                contentPadding = PaddingValues(0.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Sun, contentColor = Color(0xFF0B3D2E))) {
+                Icon(Icons.Filled.ShoppingCart, "أضف للسلة", Modifier.size(16.dp))
+            }
         }
     }
 }
@@ -149,15 +167,39 @@ fun BestSellers(open: (String) -> Unit, go: (String) -> Unit) =
 @Composable
 fun PromoCards(go: (String) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(8.dp).height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(Triple(Sun, Config.t("promo1", "خصومات تصل إلى 70%"), "all"),
-            Triple(Green, Config.t("promo2", "🚚 توصيل سريع لباب البيت"), "about")).forEach { (color, text, target) ->
-            Card(Modifier.weight(1f).fillMaxHeight(), colors = CardDefaults.cardColors(containerColor = color)) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val ink = if (color == Sun) Color(0xFF0B3D2E) else Color.White
-                    Text(text, color = ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    if (target == "all") Button({ go("all") }) { Text("تسوق الآن ←") }
-                    else SunButton("خدمة العملاء ←") { go("support") }
+        listOf("promo1", "promo2").filter { Config.shows("${it}card") }.forEach { key ->
+            val first = key == "promo1"
+            val ink = if (first) Color.White else Color(0xFF0B3D2E)
+            val image = Config.texts["${key}Image"].orEmpty()
+            Card(Modifier.weight(1f).fillMaxHeight(), colors = CardDefaults.cardColors(containerColor = if (first) Green else Sun)) {
+                Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (image.isNotBlank()) AsyncImage(image, null, Modifier.fillMaxWidth().height(60.dp), contentScale = ContentScale.Fit)
+                    else Text(if (first) "🛒" else "🚚", fontSize = 32.sp)
+                    Text(Config.t(key, if (first) "خصومات تصل إلى 70%" else "شحن سريع لباب البيت"), color = ink,
+                        fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Button({ go(if (first) "all" else "support") }, colors = ButtonDefaults.buttonColors(
+                        containerColor = if (first) Color.White else Green, contentColor = if (first) Green else Color.White)) {
+                        Text(Config.t("${key}Button", if (first) "تسوق الآن ←" else "اعرف المزيد ←"), fontSize = 12.sp)
+                    }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+fun NewArrivals(open: (String) -> Unit, go: (String) -> Unit) {
+    val list = Store.products.filter(::inStore).sortedByDescending { it.createdAt }.take(10)
+    if (list.isEmpty()) return
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(Config.t("new", "⭐ وصل حديثاً"), Modifier.weight(1f), fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        TextButton({ go("all") }) { Text("عرض الكل ←") }
+    }
+    LazyRow(contentPadding = PaddingValues(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(list, key = { it.id }) { p ->
+            Card(Modifier.size(92.dp).clickable { open(p.id) }, shape = RoundedCornerShape(14.dp)) {
+                AsyncImage(p.image, p.name, Modifier.fillMaxSize().padding(6.dp), contentScale = ContentScale.Fit)
             }
         }
     }
@@ -167,17 +209,19 @@ fun PromoCards(go: (String) -> Unit) {
 @Composable
 fun NewLookSettings(save: (Map<String, Any>) -> Unit) {
     Text("🎨 الواجهة الجديدة")
-    listOf("city" to "المدينة اللي فوق", "subtitle" to "الجملة تحت الاسم", "heroTitle" to "عنوان البانر",
+    listOf("subtitle" to "الجملة تحت الاسم", "heroTitle" to "عنوان البانر",
         "heroSub" to "السطر التاني في البانر", "bannerButton" to "زرار البانر", "offers" to "عنوان عروض اليوم",
-        "best" to "عنوان الأكثر مبيعاً", "promo1" to "الكارت الأصفر", "promo2" to "الكارت الأخضر").forEach { (key, label) ->
+        "best" to "عنوان الأكثر مبيعاً", "new" to "عنوان وصل حديثاً", "promo1" to "كلام الكارت اليمين", "promo1Button" to "زرار الكارت اليمين",
+        "promo2" to "كلام الكارت الشمال", "promo2Button" to "زرار الكارت الشمال").forEach { (key, label) ->
         var v by remember(Config.texts[key]) { mutableStateOf(Config.texts[key].orEmpty()) }
         Field(v, label) { v = it }
         TextButton({ save(mapOf("texts" to mapOf(key to v.trim()))) }) { Text("حفظ $label") }
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("الكلام فوق صور البانر", Modifier.weight(1f))
-        Switch(Config.shows("heroText"), { on ->
-            save(mapOf("hidden" to if (on) Config.hidden - "heroText" else Config.hidden + "heroText"))
-        })
+    listOf("heroText" to "الكلام فوق صور البانر", "heroButton" to "زرار تسوق الآن", "defaultSlide" to "صورة البانر الأساسية",
+        "promo1card" to "الكارت اليمين", "promo2card" to "الكارت الشمال").forEach { (key, label) ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f))
+            Switch(Config.shows(key), { on -> save(mapOf("hidden" to if (on) Config.hidden - key else Config.hidden + key)) })
+        }
     }
 }
