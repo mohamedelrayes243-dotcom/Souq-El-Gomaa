@@ -187,13 +187,11 @@ class MainActivity : ComponentActivity() {
                     var splash by remember { mutableStateOf(true) }
                     var progress by remember { mutableStateOf(0f) }
                     LaunchedEffect(Unit) { for (i in 1..100) { kotlinx.coroutines.delay(50); progress = i / 100f }; splash = false }
-                    if (splash) Column(Modifier.fillMaxSize().background(Green),
-                        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                        AsyncImage(Config.logo, "الشعار", Modifier.size(140.dp).clip(RoundedCornerShape(28.dp)).background(Color.White))
-                        Text(Config.name, color = Color.White, fontSize = 30.sp, modifier = Modifier.padding(16.dp))
-                        Text(Config.t("splash", "Souq El Gomaa"), color = Color.White)
+                    if (splash) Box(Modifier.fillMaxSize().background(Green), Alignment.BottomCenter) {
+                        AsyncImage("file:///android_asset/baack.jpg", Config.name, Modifier.fillMaxSize(),
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop)
                         LinearProgressIndicator(progress = { progress }, color = Gold,
-                            modifier = Modifier.padding(32.dp).fillMaxWidth())
+                            modifier = Modifier.navigationBarsPadding().padding(32.dp).fillMaxWidth())
                     } else App()
                     if (!splash && userRole == "customer" && Config.shows("ai")) AssistantBubble()
                     if (!splash && userRole == "customer" && !isSupport && Config.shows("chat")) SupportBubble()
@@ -388,28 +386,8 @@ fun Header(back: (() -> Unit)?, go: (String) -> Unit, route: String) {
     }
     val name = user?.displayName.orEmpty().ifBlank { user?.email?.substringBefore("@") ?: "حسابي" }
     Column(Modifier.fillMaxWidth().background(Green).statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (back != null) IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع", tint = Color.White) }
-            Row(Modifier.weight(1f).clickable { go("me") }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(36.dp).clip(RoundedCornerShape(18.dp)).background(Color.White), Alignment.Center) {
-                    val photo = user?.photoUrl
-                    if (photo != null) AsyncImage(photo, "صورتك", Modifier.fillMaxSize(),
-                        contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-                    else Text("👤", fontSize = 18.sp)
-                }
-                Text(name, Modifier.padding(horizontal = 8.dp), color = Color.White, fontSize = 15.sp, maxLines = 1)
-            }
-            IconButton({ dark = !dark; Prefs.save() }) { Text(if (dark) "☀️" else "🌙", fontSize = 18.sp) }
-            listOf("notifications" to "🔔", "messages" to "✉️").forEach { (r, icon) ->
-                val n = (counts[r] ?: 0) + (news[r] ?: 0)
-                IconButton({ go(r) }) {
-                    BadgedBox(badge = { if (n > 0) Badge(containerColor = Color(0xFFD32F2F), contentColor = Color.White) { Text("$n") } }) {
-                        Text(icon, fontSize = 18.sp)
-                    }
-                }
-            }
-        }
-        if (base.any { it.first == route }) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+        TopBar(back, go, route, listOf("notifications", "messages").associateWith { (counts[it] ?: 0) + (news[it] ?: 0) })
+        if (route != "home" && base.any { it.first == route }) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
             strip.forEach { (r, t, icon) ->
                 Column(Modifier.width(item).clickable { go(r) }, horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(icon, fontSize = 14.sp)
@@ -425,7 +403,9 @@ fun Header(back: (() -> Unit)?, go: (String) -> Unit, route: String) {
 @Composable
 fun Home(open: (String) -> Unit, go: (String) -> Unit) {
     val c = LocalContext.current
-    ProductList(Store.products.filter(::inStore), open, header = { SouqSections(open, go) }, search = Config.shows("search")) {
+    ProductList(Store.products.filter(::inStore).filter { p -> productMatches(headerQuery, p) ||
+            Store.categories.any { it.id == p.category && headerQuery.isNotBlank() && it.name.contains(headerQuery.trim()) } },
+        open, header = { if (headerQuery.isBlank()) SouqSections(open, go) }, search = false) {
             var about by remember { mutableStateOf(false) }
             if (about) AlertDialog(onDismissRequest = { about = false }, title = { Text("عن المتجر") },
                 text = { Text(Config.about) },
