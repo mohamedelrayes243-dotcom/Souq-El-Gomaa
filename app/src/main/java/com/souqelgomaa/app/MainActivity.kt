@@ -349,7 +349,7 @@ fun App() {
                 val ids = Store.categories.filter { it.parent == id }.map { it.id } + id
                 ProductList(Store.products.filter { it.category in ids }, open)
             }
-            composable("all") { ProductList(Store.products.filter(::inStore), open, header = { ProductsBanner() }) }
+            composable("all") { ProductList(Store.products.filter(::inStore), open, header = { SectionTitle(Config.t("products", "المنتجات")) }) }
             composable("market") { MarketScreen(open) }
             composable("admin_panel") { AdminScreen() }
             composable("support") { SupportDesk() }
@@ -589,8 +589,8 @@ fun Cart(browse: () -> Unit = {}, checkout: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally) {
         if (lines.isEmpty()) {
             AsyncImage(Images.emptyCart, null, Modifier.size(130.dp).clip(RoundedCornerShape(20.dp)))
-            Text("السلة فارغة", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Green)
-            Text("أضف منتجات إلى سلتك الآن وابدأ التسوق", color = Color.Gray)
+            Text(Config.t("cartEmpty", "السلة فارغة"), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Green)
+            Text(Config.t("cartEmptySub", "أضف منتجات إلى سلتك الآن وابدأ التسوق"), color = Color.Gray)
             SunButton("تصفح العروض والمنتجات ←", browse)
         }
         lines.forEach { (p, n) ->
@@ -678,7 +678,7 @@ fun Account(guest: () -> Unit, orders: () -> Unit) {
         if (user == null) {
             Column(Modifier.fillMaxWidth().background(Color(0xFF0B5D3B)).padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("أهلاً بك في ${Config.name}", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                Text("سجّل دخولك للاستمتاع بأفضل العروض والخصومات", color = Color.White, fontSize = 13.sp)
+                Text(Config.t("loginSub", "سجّل دخولك للاستمتاع بأفضل العروض والخصومات"), color = Color.White, fontSize = 13.sp)
             }
             Card(Modifier.fillMaxWidth().padding(horizontal = 14.dp), shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(4.dp)) {
