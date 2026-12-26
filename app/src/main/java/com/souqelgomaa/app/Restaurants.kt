@@ -83,7 +83,7 @@ fun AdminRestaurants(auth: FirebaseAuth, db: FirebaseFirestore) {
             batch.commit().addOnSuccessListener { c.toast("اتضافوا") }.addOnFailureListener(::fail)
         }
         Row(Modifier.horizontalScroll(rememberScrollState())) {
-            all.forEach { r -> FilterChip(chosen == r.id, { chosen = r.id }, { Text(r.text("name")) }, Modifier.padding(3.dp)) }
+            all.filter { matches(adminQ, it.text("name")) }.sortedBy { it.text("name") }.forEach { r -> FilterChip(chosen == r.id, { chosen = r.id }, { Text(r.text("name")) }, Modifier.padding(3.dp)) }
         }
         val current = all.find { it.id == chosen }
         if (current != null) key(current.id) { RestaurantEditor(current, auth, db, scope) }
