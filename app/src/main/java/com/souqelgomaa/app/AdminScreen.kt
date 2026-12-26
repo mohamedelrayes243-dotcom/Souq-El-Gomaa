@@ -786,6 +786,26 @@ private fun SouqDesign(auth: FirebaseAuth, db: FirebaseFirestore) {
             Toggle2("heroText", "الكلام فوق الصور"); Toggle2("heroButton", "إظهار الزرار")
         }
         Group("🖼️ البنر السفلي") { Pictures("slides2", Config.slides2) }
+        Group("📢 الإعلانات المدفوعة") { Words("hourPrice", "سعر ساعة الإعلان بالجنيه"); Toggle2("tiles", "مربعين الإعلانات") }
+        Group("🗂️ ترتيب الأقسام") {
+            Row { listOf("يدوي" to "manual", "الأكثر طلباً" to "popular").forEach { (label, v) ->
+                FilterChip((Config.texts["catSort"] ?: "manual") == v, { save(mapOf("texts" to mapOf("catSort" to v))) }, { Text(label) }, Modifier.padding(3.dp)) } }
+            val main = Store.categories.filter { it.parent.isEmpty() }
+            if (Config.texts["catSort"] != "popular") main.forEachIndexed { i, k ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(k.name, Modifier.weight(1f))
+                    fun move(to: Int) {
+                        val list = main.toMutableList()
+                        java.util.Collections.swap(list, i, to)
+                        val batch = db.batch()
+                        list.forEachIndexed { n, x -> batch.update(db.collection("categories").document(x.id), "order", n) }
+                        batch.commit().addOnFailureListener { c.toast("تعذر الترتيب") }
+                    }
+                    TextButton({ move(i - 1) }, enabled = i > 0) { Text("▲") }
+                    TextButton({ move(i + 1) }, enabled = i < main.lastIndex) { Text("▼") }
+                }
+            }
+        }
         Group("📐 البنرات الطولية") {
             (1..3).forEach { n -> Toggle2("tall$n", "البنر الطولي $n"); OnePicture("tall${n}Image", "صورة البنر الطولي $n") }
         }
@@ -814,7 +834,7 @@ private fun SouqDesign(auth: FirebaseAuth, db: FirebaseFirestore) {
         Group("↕️ أقسام الرئيسية وترتيبها") {
             val labels = mapOf("ads" to "الإعلانات", "offers" to "عروض اليوم", "banner" to "البنر العلوي", "food" to "المأكولات",
                 "cats" to "الأقسام", "promos" to "كروت الخصم والشحن", "best" to "الأكثر مبيعاً", "new" to "وصل حديثاً", "banner2" to "البنر السفلي",
-                "tall1" to "بنر طولي 1", "tall2" to "بنر طولي 2", "tall3" to "بنر طولي 3")
+                "tall1" to "بنر طولي 1", "tall2" to "بنر طولي 2", "tall3" to "بنر طولي 3", "offersbanner" to "بنر عروض اليوم")
             Config.order.forEachIndexed { i, key ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(labels[key] ?: key, Modifier.weight(1f))
