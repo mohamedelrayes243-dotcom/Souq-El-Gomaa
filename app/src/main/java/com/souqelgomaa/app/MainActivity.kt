@@ -352,6 +352,7 @@ fun App() {
             composable("support") { SupportDesk() }
             composable("courier") { CourierScreen() }
             composable("merchant") { MerchantScreen { go("me") } }
+            composable("list/{kind}") { e -> QuickList(e.arguments?.getString("kind").orEmpty(), open) }
             composable("password") { PasswordPage() }
             composable("settings") { SouqSettingsPage { go(it) } }
             composable("food") { RestaurantsScreen(open) }
@@ -458,10 +459,11 @@ fun Inbox(collection: String, openPanel: (() -> Unit)? = null) {
             list.forEach { d -> if (d.reference.parent.id == "broadcasts") Seen.hide(c, d.id) else d.reference.delete() }
         }) { Text("🗑️ مسح الكل") }
         list.forEach { d ->
-            Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                Column(Modifier.padding(12.dp)) {
-                    Text(d.text("title"), fontSize = 17.sp)
-                    Text(d.text("body"))
+            Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp), shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text((if (collection == "messages") "✉️ " else "🔔 ") + d.text("title"), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text(d.text("body"), fontSize = 14.sp)
                     if (d.text("date").isNotEmpty()) Text(d.text("date"), fontSize = 11.sp, color = Color.Gray)
                     Row {
                         TextButton({
