@@ -127,34 +127,6 @@ fun ManagerChats(store: FirebaseFirestore) {
     }
 }
 
-@Composable
-fun SouqSettingsPage(go: (String) -> Unit) {
-    val c = LocalContext.current
-    var about by remember { mutableStateOf(false) }
-    if (about) AlertDialog(onDismissRequest = { about = false }, title = { Text("عن المتجر") },
-        text = { Text(Config.about) },
-        confirmButton = { TextButton({ about = false }) { Text("إغلاق") } })
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Text("⚙️ الإعدادات", fontSize = 22.sp)
-        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("الوضع الليلي", Modifier.weight(1f))
-            Switch(dark, { dark = it; Prefs.save() })
-        }
-        ProfileSettings()
-        Big("👤 حسابي وتسجيل الخروج") { go("me") }
-        if (userRole == "customer") Big("📦 طلباتي") { go("orders") }
-        Big("🔔 الإشعارات") { go("notifications") }
-        Big("✉️ الرسائل") { go("messages") }
-        Big("💬 تواصل مع المدير") { sheet = "chat" }
-        Big("📞 خدمة العملاء: ${Config.phone}") { c.view("tel:${Config.phone}") }
-        Big("🟢 واتساب") { c.view("https://wa.me/2${Config.whatsapp}") }
-        Big("ℹ️ عن المتجر") { about = true }
-        if (userRole == "admin") Big("🚪 خروج المدير") {
-            auth.signOut()
-        }
-    }
-}
-
 // زر عائم يتحرك ويفتح نافذة صغيرة فوق الصفحة
 @Composable
 fun Floating(icon: String, title: String, side: Alignment, badge: Int = 0, content: @Composable () -> Unit) {
