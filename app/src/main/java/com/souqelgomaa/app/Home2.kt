@@ -35,12 +35,7 @@ var headerQuery by mutableStateOf("")
 @Composable
 fun TopBar(back: (() -> Unit)?, go: (String) -> Unit, route: String, counts: Map<String, Int>) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        // السلة فقط على اليمين
-        IconButton({ go("cart") }, Modifier.clip(CircleShape).background(Color.White)) {
-            BadgedBox(badge = { if (Store.cart.size > 0) Badge(containerColor = Color(0xFFD32F2F), contentColor = Color.White) { Text("${Store.cart.size}") } }) {
-                Icon(Icons.Filled.ShoppingCart, "السلة", tint = Color(0xFF10233F))
-            }
-        }
+        ThemeButton()
         if (back != null) IconButton(back) { Text("➡️") }
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("🛍️ ${Config.name}", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
@@ -72,9 +67,9 @@ fun SunButton(text: String, onClick: () -> Unit) = Button(onClick, shape = Round
 @Composable
 fun HeroBanner(shop: () -> Unit) {
     val c = LocalContext.current
-    val local = remember { c.assets.list("slides")?.sorted().orEmpty().map { "file:///android_asset/slides/$it" } }
     val main = "file:///android_asset/hero.jpg"
-    val slides = (if (Config.shows("defaultSlide")) listOf(main) else emptyList()) + Config.slides.ifEmpty { if (Config.shows("defaultSlide")) emptyList() else local }
+    // الصورة الأساسية بتظهر بس لو المدير مضافش صور
+    val slides = Config.slides.ifEmpty { listOf(main) }
     var i by remember { mutableStateOf(0) }
     LaunchedEffect(slides.size) { while (slides.size > 1) { kotlinx.coroutines.delay(3500); i = (i + 1) % slides.size } }
     Box(Modifier.fillMaxWidth().padding(8.dp).aspectRatio(2.33f).clip(RoundedCornerShape(20.dp)).background(Green)) {
@@ -217,7 +212,7 @@ fun NewLookSettings(save: (Map<String, Any>) -> Unit) {
         Field(v, label) { v = it }
         TextButton({ save(mapOf("texts" to mapOf(key to v.trim()))) }) { Text("حفظ $label") }
     }
-    listOf("heroText" to "الكلام فوق صور البانر", "heroButton" to "زرار تسوق الآن", "defaultSlide" to "صورة البانر الأساسية",
+    listOf("heroText" to "الكلام فوق صور البانر", "heroButton" to "زرار تسوق الآن",
         "promo1card" to "الكارت اليمين", "promo2card" to "الكارت الشمال").forEach { (key, label) ->
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(label, Modifier.weight(1f))
