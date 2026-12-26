@@ -157,9 +157,7 @@ fun SouqSettingsPage(go: (String) -> Unit) {
         Section {
             Text("الدعم والمساعدة", fontWeight = FontWeight.Bold)
             Line(Icons.Filled.Person, "حسابي") { go("me") }
-            Line(Icons.Filled.Face, "تواصل مع المدير") { sheet = "chat" }
-            Line(Icons.Filled.Phone, "خدمة العملاء: ${Config.phone}") { c.view("tel:${Config.phone}") }
-            Line(Icons.Filled.Call, "واتساب", Color(0xFF25D366)) { c.view("https://wa.me/2${Config.whatsapp}") }
+            Line(Icons.Filled.Face, "🎧 خدمة العملاء (شات)") { sheet = "chat" }
             Line(Icons.Filled.Info, "عن المتجر") { about = true }
         }
         if (user != null) Section { Line(Icons.Filled.ExitToApp, "تسجيل الخروج", Color(0xFFD32F2F)) { auth.signOut() } }
