@@ -38,8 +38,10 @@ fun TopBar(back: (() -> Unit)?, go: (String) -> Unit, route: String, counts: Map
         ThemeButton()
         if (back != null) IconButton(back) { Text("➡️") }
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("🛍️ ${Config.name}", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            Text(Config.t("subtitle", "كل احتياجاتك في مكان واحد"), color = Color.White, fontSize = 11.sp, maxLines = 1)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.ShoppingCart, null, Modifier.size(22.dp), tint = Color.White)
+                Text(Config.name, Modifier.padding(start = 6.dp), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
         }
         listOf("messages" to Icons.Filled.Email, "notifications" to Icons.Filled.Notifications).forEach { (r, icon) ->
             val n = counts[r] ?: 0
@@ -67,16 +69,15 @@ fun SunButton(text: String, onClick: () -> Unit) = Button(onClick, shape = Round
 @Composable
 fun HeroBanner(shop: () -> Unit) {
     val c = LocalContext.current
-    val main = "file:///android_asset/hero.jpg"
     // الصورة الأساسية بتظهر بس لو المدير مضافش صور
-    val slides = Config.slides.ifEmpty { listOf(main) }
+    val slides = Config.slides.ifEmpty { listOf("") }
     var i by remember { mutableStateOf(0) }
     LaunchedEffect(slides.size) { while (slides.size > 1) { kotlinx.coroutines.delay(3500); i = (i + 1) % slides.size } }
     Box(Modifier.fillMaxWidth().padding(8.dp).aspectRatio(2.33f).clip(RoundedCornerShape(20.dp)).background(Green)) {
         slides.getOrNull(i % maxOf(slides.size, 1))?.let {
-            AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            AsyncImage(if (it.isEmpty()) Images.hero else it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         }
-        val onMain = slides.getOrNull(i % maxOf(slides.size, 1)) == main
+        val onMain = slides.getOrNull(i % maxOf(slides.size, 1)) == ""
         // الصورة الرئيسية مكتوب عليها العنوان، فبنحط عليها الزرار بس
         if (!onMain && Config.shows("heroText")) Column(Modifier.align(Alignment.CenterStart).padding(14.dp)) {
             Text(Config.t("heroTitle", "عروض هائلة"), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -198,6 +199,16 @@ fun NewArrivals(open: (String) -> Unit, go: (String) -> Unit) {
             }
         }
     }
+}
+
+@Composable
+fun LowerBanner(shop: () -> Unit) {
+    var i by remember { mutableStateOf(0) }
+    val list = Config.slides2
+    if (list.isEmpty()) return
+    LaunchedEffect(list.size) { while (list.size > 1) { kotlinx.coroutines.delay(3500); i = (i + 1) % list.size } }
+    AsyncImage(list[i % list.size], null, Modifier.fillMaxWidth().padding(8.dp).aspectRatio(2.33f)
+        .clip(RoundedCornerShape(20.dp)).clickable { shop() }, contentScale = ContentScale.Crop)
 }
 
 // تعديل شكل المتجر من لوحة المدير
