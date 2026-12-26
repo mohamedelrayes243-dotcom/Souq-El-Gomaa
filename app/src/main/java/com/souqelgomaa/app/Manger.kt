@@ -313,8 +313,8 @@ fun DesignMenus(save: (Map<String, Any>) -> Unit) {
     }
 
     Text("📱 القائمة السفلية", fontSize = 18.sp)
-    listOf(Triple("home", "الرئيسية", "🏠"), Triple("cats", "الأقسام", "🗂️"), Triple("favs", "المفضلة", "♡"),
-        Triple("cart", "السلة", "🛒"), Triple("admin", "الإدارة", "🛠️"), Triple("settings", "الإعدادات", "⚙️"))
+    listOf(Triple("home", "الرئيسية", ""), Triple("food", "المطاعم", ""), Triple("favs", "المفضلة", ""),
+        Triple("cart", "السلة", ""), Triple("admin", "الإدارة", "🛠️"), Triple("settings", "حسابي", ""))
         .forEach { (r, t, i) -> Item("tab:$r", t, i) }
     Text("⬆️ القائمة العلوية", fontSize = 18.sp)
     listOf(Triple("home", "الرئيسية", "🏠"), Triple("cats", "كل الأقسام", "🗂️"), Triple("all", "المنتجات", "🛍️"),
