@@ -107,7 +107,7 @@ fun product(d: DocumentSnapshot): Product {
     val sale = if (!on) price else if (d.text("discountType") == "fixed") price - v else price * (1 - v / 100)
     return Product(d.id, d.text("name"), d.text("imageUrl").ifEmpty { d.text("image") },
         d.text("categoryId"), d.text("description"), price, Math.round(sale.coerceIn(0.0, maxOf(price, 0.0)) * 100) / 100.0,
-        listOf("categoryName", "brand", "rating", "stock", "specifications", "details", "restaurantId").associateWith { d.text(it) }, d.text("merchantId"),
+        listOf("categoryName", "brand", "rating", "stock", "specifications", "details", "restaurantId", "section").associateWith { d.text(it) }, d.text("merchantId"),
         d.get("offerRate")?.toString()?.toDoubleOrNull()?.takeIf { d.getTimestamp("offerEndAt")?.toDate()?.after(now) == true },
         d.text("unit"), readSizes(d.get("sizes")),
         (d.get("createdAt") as? com.google.firebase.Timestamp)?.seconds ?: 0L)
@@ -281,7 +281,7 @@ fun App() {
             Popup(title, { sheet = null }) {
                 when (popup) {
                     "chat" -> SouqChat()
-                    "cart" -> Cart {
+                    "cart" -> Cart({ sheet = null; nav.navigate("all") }) {
                         sheet = null
                         nav.navigate(if (auth.currentUser == null) "me" else "checkout")
                     }
@@ -349,7 +349,8 @@ fun App() {
                 val ids = Store.categories.filter { it.parent == id }.map { it.id } + id
                 ProductList(Store.products.filter { it.category in ids }, open)
             }
-            composable("all") { ProductList(Store.products.filter(::inStore), open) }
+            composable("all") { ProductList(Store.products.filter(::inStore), open, header = { ProductsBanner() }) }
+            composable("market") { MarketScreen(open) }
             composable("admin_panel") { AdminScreen() }
             composable("support") { SupportDesk() }
             composable("courier") { CourierScreen() }
@@ -595,12 +596,17 @@ fun Cart(browse: () -> Unit = {}, checkout: () -> Unit) {
         lines.forEach { (p, n) ->
             SoftCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    AsyncImage(p.image, p.name, Modifier.size(52.dp))
-                    Column(Modifier.weight(1f).padding(horizontal = 6.dp)) { Text(p.name, maxLines = 2); Text("${p.sale} ج.م", color = Green) }
-                    TextButton({ Store.qty(p.id, n - 1) }) { Text("−") }
-                    Text("$n")
-                    TextButton({ Store.qty(p.id, n + 1) }) { Text("+") }
-                    TextButton({ Store.qty(p.id, 0) }) { Text("حذف", color = Color(0xFFD32F2F)) }
+                    AsyncImage(p.image, p.name, Modifier.size(96.dp).clip(RoundedCornerShape(12.dp)).background(Color.White), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+                    Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                        Text(p.name, maxLines = 2, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text("${p.sale} ج.م", color = Green, fontSize = 16.sp)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton({ Store.qty(p.id, n - 1) }) { Text("−", fontSize = 20.sp) }
+                            Text("$n")
+                            TextButton({ Store.qty(p.id, n + 1) }) { Text("+", fontSize = 20.sp) }
+                            TextButton({ Store.qty(p.id, 0) }) { Text("حذف", color = Color(0xFFD32F2F)) }
+                        }
+                    }
                 }
             }
         }
