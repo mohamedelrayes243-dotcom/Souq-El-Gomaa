@@ -50,7 +50,7 @@ fun MarketScreen(open: (String) -> Unit) {
             Column {
                 OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(16.dp),
                     placeholder = { Text("ابحث عن سوبر ماركت أو منتج...") }, leadingIcon = { Icon(Icons.Filled.Search, null) })
-                Text("اختار السوبر ماركت", Modifier.padding(top = 14.dp), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Green)
+                Text(Config.t("marketTitle", "اختار السوبر ماركت"), Modifier.padding(top = 14.dp), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Green)
                 Text(if (markets.isEmpty()) "لسه مفيش سوبر ماركت" else "تصفح المتاجر المتاحة")
             }
         }
