@@ -348,6 +348,7 @@ fun App() {
             composable("support") { SupportDesk() }
             composable("courier") { CourierScreen() }
             composable("merchant") { MerchantScreen { go("me") } }
+            composable("password") { PasswordPage() }
             composable("settings") { SouqSettingsPage { go(it) } }
             composable("food") { RestaurantsScreen(open) }
             composable("notifications") { Inbox("notifications") }
