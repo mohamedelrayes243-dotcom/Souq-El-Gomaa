@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.google.firebase.firestore.DocumentSnapshot
 
-private val SECTIONS = listOf("banner", "cats", "offers", "promos", "new", "best", "ads", "food", "banner2")
+private val SECTIONS = listOf("banner", "cats", "offers", "promos", "new", "best", "ads", "food", "banner2", "tall1", "tall2", "tall3")
 
 // إعدادات المتجر: بتتغير من لوحة المدير وتظهر فورًا من غير تحديث التطبيق
 object Config {
@@ -76,6 +76,7 @@ fun SouqSections(open: (String) -> Unit, go: (String) -> Unit) {
                 "promos" -> PromoCards(go)
                 "new" -> NewArrivals(open, go)
                 "banner2" -> LowerBanner { go("all") }
+                "tall1", "tall2", "tall3" -> TallBanner(key) { go("all") }
                 "best" -> BestSellers(open, go)
                 "food" -> Food { go("food") }
             }
