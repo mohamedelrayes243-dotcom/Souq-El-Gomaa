@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package com.souqelgomaa.app
 
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ShoppingCart
@@ -54,7 +55,7 @@ fun TopBar(back: (() -> Unit)?, go: (String) -> Unit, route: String, counts: Map
     }
     if (route == "home" && Config.shows("search")) OutlinedTextField(headerQuery, { headerQuery = it },
         Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp), singleLine = true,
-        shape = RoundedCornerShape(16.dp), placeholder = { Text("ابحث عن منتج أو قسم ...") }, leadingIcon = { Text("🔍") },
+        shape = RoundedCornerShape(16.dp), placeholder = { Text("ابحث عن منتج أو قسم ...") }, leadingIcon = { Icon(Icons.Filled.Search, null, tint = Color(0xFF10233F)) },
         trailingIcon = { if (headerQuery.isNotEmpty()) TextButton({ headerQuery = "" }) { Text("✕") } else VoiceButton { headerQuery = it } },
         colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = MaterialTheme.colorScheme.surface,
             unfocusedContainerColor = MaterialTheme.colorScheme.surface))
@@ -158,7 +159,7 @@ fun TodayOffers(open: (String) -> Unit, go: (String) -> Unit) =
 
 @Composable
 fun BestSellers(open: (String) -> Unit, go: (String) -> Unit) =
-    Shelf(Config.t("best", "🔥 الأكثر مبيعاً"), byDemand(Store.products.filter(::inStore), popularity()), open) { go("all") }
+    Shelf(Config.t("best", "الأكثر مبيعاً").trimStart { !it.isLetter() }, byDemand(Store.products.filter(::inStore), popularity()), open) { go("all") }
 
 @Composable
 fun PromoCards(go: (String) -> Unit) {
@@ -171,7 +172,8 @@ fun PromoCards(go: (String) -> Unit) {
                 Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     if (image.isNotBlank()) AsyncImage(image, null, Modifier.fillMaxWidth().height(60.dp), contentScale = ContentScale.Fit)
-                    else Text(if (first) "🛒" else "🚚", fontSize = 32.sp)
+                    else if (first) Icon(Icons.Filled.ShoppingCart, null, Modifier.size(36.dp), tint = ink)
+                    else TruckIcon(ink)
                     Text(Config.t(key, if (first) "خصومات تصل إلى 70%" else "شحن سريع لباب البيت"), color = ink,
                         fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     Button({ go(if (first) "all" else "support") }, colors = ButtonDefaults.buttonColors(
@@ -189,7 +191,7 @@ fun NewArrivals(open: (String) -> Unit, go: (String) -> Unit) {
     val list = Store.products.filter(::inStore).sortedByDescending { it.createdAt }.take(10)
     if (list.isEmpty()) return
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(Config.t("new", "⭐ وصل حديثاً"), Modifier.weight(1f), fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Text(Config.t("new", "وصل حديثاً").trimStart { !it.isLetter() }, Modifier.weight(1f), fontSize = 19.sp, fontWeight = FontWeight.Bold)
         TextButton({ go("all") }) { Text("عرض الكل ←") }
     }
     LazyRow(contentPadding = PaddingValues(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
