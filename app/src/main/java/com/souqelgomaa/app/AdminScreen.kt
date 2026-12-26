@@ -252,10 +252,14 @@ fun AdminScreen() {
         val tabs = listOf("الرئيسية", "الطلبات", "المنتجات", "العملاء", "الإشعارات", "إضافة منتج", "طلبات التجار",
                 "الأقسام", "الخصومات", "الإعلانات", "التصميم", "🛵 المناديب", "الشات", "الأكثر مبيعًا", "المطاعم", "الحسابات", "🏪 التجار", "🗄️ الأوردرات القديمة", "🎧 خدمة العملاء", "⭐ التقييمات", "🛒 السوبر ماركت")
         TextButton({ menu = !menu }) { Text((if (menu) "▲ " else "▼ ") + "أقسام لوحة التحكم — ${tabs.getOrElse(tab) { "" }}") }
-        if (menu) Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState()).padding(horizontal = 6.dp)) {
-            tabs.withIndex().chunked(3).forEach { row ->
+        if (menu) Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()).padding(horizontal = 6.dp)) {
+            listOf("💰 البيع والحسابات" to listOf(0, 1, 13, 15, 17), "📦 المنتجات والمتاجر" to listOf(2, 5, 7, 8, 14, 20),
+                "👥 الناس" to listOf(3, 16, 6, 11), "💬 التواصل" to listOf(4, 12, 18, 19), "🎨 شكل التطبيق" to listOf(10, 9)).forEach { (group, ids) ->
+            Text(group, Modifier.padding(top = 8.dp, bottom = 2.dp), fontSize = 16.sp, color = Green)
+            ids.chunked(3).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    row.forEach { (i, t) ->
+                    row.forEach { i ->
+                    val t = tabs.getOrElse(i) { "" }
                         Card(Modifier.weight(1f).padding(vertical = 3.dp).clickable { tab = i; menu = false },
                             colors = androidx.compose.material3.CardDefaults.cardColors(containerColor =
                                 if (tab == i) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer)) {
@@ -266,7 +270,12 @@ fun AdminScreen() {
                     repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
+            }
         }
+        Text(listOf("ملخص المتجر", "متابعة الطلبات وحالتها", "تعديل ومسح المنتجات", "بيانات العملاء", "إرسال إشعارات", "إضافة منتج جديد",
+            "الموافقة على طلبات التجار", "أقسام المنتجات", "خصومات المنتجات", "الإعلانات", "تعديل شكل وكلام وصور التطبيق", "المناديب",
+            "محادثات العملاء", "المنتجات الأكثر مبيعاً", "المطاعم ومنتجاتها", "الحسابات", "التجار", "الطلبات القديمة", "الرد على العملاء",
+            "تقييمات العملاء", "السوبر ماركت ومنتجاته").getOrElse(tab) { "" }, Modifier.padding(horizontal = 12.dp), fontSize = 12.sp)
         LaunchedEffect(tab) { adminQ = ""; q = "" }
         val rest = liveDocs("adminRest") { db.collection("restaurants") }
         val names = when (tab) {
@@ -748,6 +757,14 @@ private fun SouqDesign(auth: FirebaseAuth, db: FirebaseFirestore) {
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text((if (open) "▼ " else "◀ ") + title, Modifier.fillMaxWidth().clickable { open = !open }.padding(4.dp), fontSize = 18.sp)
+                Text(listOf("بيانات" to "اسم المتجر وأرقامه ونبذة عنه", "اللون" to "لون التطبيق والشعار",
+                    "البنر العلوي" to "صور أول الشاشة، ومدتها، وكل صورة بتودي فين، وزرارها", "البنر السفلي" to "صور بتتقلب في أسفل الرئيسية",
+                    "الإعلانات" to "سعر ساعة إعلان التاجر وإظهار المربعات", "ترتيب الأقسام" to "ترتيب أقسام المنتجات: بإيدك أو بالأكثر طلباً",
+                    "صفحة السوبر" to "جملة العرض في صفحة السوبر ماركت", "مربعات" to "صور وكلام وإخفاء المربعات",
+                    "الطولية" to "صور طولية جنب بعض وكل واحدة بتودي فين", "حجم" to "تكبير أو تصغير كل حاجة",
+                    "كروت" to "كارت الخصم وكارت الشحن", "العناوين" to "تغيير الكتابة في التطبيق", "القائمة" to "أسماء وأيقونات القائمة اللي تحت",
+                    "إخفاء" to "البحث والمساعد والمحادثة", "أقسام الرئيسية" to "إظهار وإخفاء وترتيب كل أجزاء الرئيسية")
+                    .firstOrNull { it.first in title }?.second.orEmpty(), fontSize = 12.sp)
                 if (open) content()
             }
         }
@@ -782,6 +799,7 @@ private fun SouqDesign(auth: FirebaseAuth, db: FirebaseFirestore) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (busy) Text("جاري رفع الصورة...")
+        Text("⚙️ المتجر نفسه", Modifier.padding(top = 8.dp), fontSize = 19.sp, color = Green)
         Group("🏪 بيانات المتجر") {
             Edit("اسم المتجر", Config.name) { save(mapOf("name" to it)) }
             Edit("رقم خدمة العملاء", Config.phone) { save(mapOf("phone" to it)) }
@@ -796,12 +814,27 @@ private fun SouqDesign(auth: FirebaseAuth, db: FirebaseFirestore) {
             }
             Big("🖼️ تغيير الشعار") { image("logo") }
         }
+        Text("🏠 الشاشة الرئيسية: الصور والإعلانات", Modifier.padding(top = 8.dp), fontSize = 19.sp, color = Green)
         Group("🖼️ البنر العلوي") {
             Pictures("slides", Config.slides)
             Field(slideHours, "مدة الصورة الجديدة بالساعات (فاضي = دايمًا)") { slideHours = it }
+            Toggle2("heroButton", "زرار العرض على البنر"); Words("bannerButton", "كلام الزرار")
+            var find by remember { mutableStateOf("") }
+            Field(find, "عايز صورة تودي لمنتج معين؟ اكتب اسمه") { find = it }
+            val found = if (find.isBlank()) emptyList() else Store.products.filter { matches(find, it.name) }.take(4)
+            Config.slides.ifEmpty { listOf("") }.forEachIndexed { n, url ->
+                Text("الصورة ${n + 1} لما العميل يضغط عليها تفتح:")
+                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    (listOf("all" to "المنتجات", "list/offers" to "العروض", "food" to "المطاعم", "market" to "السوبر ماركت", "cats" to "الأقسام") +
+                        found.map { "product/${it.id}" to it.name }).forEach { (v, l) ->
+                        FilterChip((Config.texts["link|$url"] ?: "all").ifEmpty { "all" } == v, { save(mapOf("texts" to mapOf("link|$url" to v))) }, { Text(l) }, Modifier.padding(2.dp))
+                    }
+                }
+            }
         }
         Group("🖼️ البنر السفلي") { Pictures("slides2", Config.slides2) }
         Group("📢 الإعلانات المدفوعة") { Words("hourPrice", "سعر ساعة الإعلان بالجنيه"); Toggle2("tiles", "مربعين الإعلانات") }
+        Text("🛍️ الأقسام والمتاجر", Modifier.padding(top = 8.dp), fontSize = 19.sp, color = Green)
         Group("🗂️ ترتيب الأقسام") {
             Row { listOf("يدوي" to "manual", "الأكثر طلباً" to "popular").forEach { (label, v) ->
                 FilterChip((Config.texts["catSort"] ?: "manual") == v, { save(mapOf("texts" to mapOf("catSort" to v))) }, { Text(label) }, Modifier.padding(3.dp)) } }
@@ -851,7 +884,10 @@ private fun SouqDesign(auth: FirebaseAuth, db: FirebaseFirestore) {
                 OnePicture("${key}Image", "صورة $label")
             }
         }
+        Text("📝 الكتابة والقوائم", Modifier.padding(top = 8.dp), fontSize = 19.sp, color = Green)
         Group("✏️ العناوين والنصوص") {
+            Words("marketTitle", "عنوان صفحة السوبر ماركت"); Words("cartEmpty", "السلة الفاضية: العنوان"); Words("cartEmptySub", "السلة الفاضية: السطر التاني")
+            Words("loginSub", "الجملة في شاشة الدخول")
             Words("offers", "عروض اليوم"); Words("best", "الأكثر مبيعاً"); Words("new", "وصل حديثاً"); Words("products", "المنتجات")
             Words("footerTitle", "أسفل الصفحة"); Words("copyright", "سطر الحقوق"); Words("foodButton", "زر المأكولات")
             OnePicture("foodImage", "صورة المأكولات")
