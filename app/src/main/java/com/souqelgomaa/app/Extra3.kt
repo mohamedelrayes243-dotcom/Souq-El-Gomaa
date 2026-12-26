@@ -51,8 +51,13 @@ fun TruckIcon(tint: Color) = Canvas(Modifier.size(36.dp)) {
 
 // بنر طولي بعرض الشاشة
 @Composable
-fun TallBanner(key: String, shop: () -> Unit) {
-    val image = Config.texts["${key}Image"].orEmpty()
-    if (image.isNotBlank()) AsyncImage(image, null, Modifier.fillMaxWidth().padding(8.dp).aspectRatio(0.75f)
-        .clickable { shop() }, contentScale = ContentScale.Crop)
+fun TallBanners(go: (String) -> Unit) {
+    val list = (1..6).filter { Config.shows("tall$it") && !Config.texts["tall${it}Image"].isNullOrBlank() }
+    androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(list.size) { i ->
+            val n = list[i]
+            AsyncImage(Config.texts["tall${n}Image"], null, Modifier.width(220.dp).aspectRatio(0.65f)
+                .clickable { go(Config.texts["tall${n}Link"] ?: "all") }, contentScale = ContentScale.Crop)
+        }
+    }
 }
