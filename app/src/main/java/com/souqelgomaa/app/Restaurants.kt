@@ -144,6 +144,36 @@ private fun RestaurantEditor(r: DocumentSnapshot, auth: FirebaseAuth, db: Fireba
             Big(if (logo) "جاري الرفع..." else "🖼️ صورة السوبر ماركت") { cover.launch("image/*") }
             ConfirmButton("🗑️ مسح السوبر ماركت", "تمسح $name؟") { r.reference.delete().addOnFailureListener(::fail) }
         }
+        if (market) {
+            var time by remember { mutableStateOf(r.text("time")) }
+            var stars by remember { mutableStateOf(r.text("stars")) }
+            listOf("open" to "مفتوح", "fast" to "توصيل سريع", "active" to "ظاهر للعملاء").forEach { (field, label) ->
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text(label, Modifier.weight(1f))
+                    Switch(r.getBoolean(field) ?: (field != "fast"), { r.reference.update(field, it).addOnFailureListener(::fail) })
+                }
+            }
+            Field(time, "وقت التوصيل بالدقايق (مثلاً 25 - 35)") { time = it }
+            Field(stars, "التقييم (مثلاً 4.8)") { stars = it }
+            Big("💾 حفظ الوقت والتقييم") { r.reference.update("time", time.trim(), "stars", stars.trim()).addOnFailureListener(::fail) }
+            Text("عدد المنتجات: ${items.size}")
+        }
+        var find by remember { mutableStateOf("") }
+        var target by remember { mutableStateOf("") }
+        val change = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+            val id = target
+            if (uri != null && id.isNotEmpty()) auth.currentUser!!.getIdToken(false).addOnSuccessListener { t ->
+                scope.launch {
+                    try {
+                        val url = withContext(Dispatchers.IO) {
+                            upload(c.contentResolver.openInputStream(uri)!!.use { it.readBytes() }, c.contentResolver.getType(uri) ?: "image/jpeg", t.token!!)
+                        }
+                        db.collection("products").document(id).update("image", url, "imageUrl", url)
+                            .addOnSuccessListener { c.toast("اتحفظت الصورة") }.addOnFailureListener(::fail)
+                    } catch (e: Exception) { fail(e) }
+                }
+            }.addOnFailureListener(::fail)
+        }
         HorizontalDivider()
         if (market) Row(Modifier.horizontalScroll(rememberScrollState())) {
             MARKET_SECTIONS.forEach { s -> FilterChip(section == s, { section = s }, { Text(s) }, Modifier.padding(3.dp)) }
@@ -170,13 +200,20 @@ private fun RestaurantEditor(r: DocumentSnapshot, auth: FirebaseAuth, db: Fireba
                 }
             }.addOnFailureListener(::fail)
         }
-        items.forEach { p ->
+        Field(find, "🔍 ابحث في المنتجات") { find = it }
+        items.filter { matches(find, it.text("name")) }.sortedBy { it.text("name") }.forEach { p ->
             key(p.id) {
                 var percent by remember { mutableStateOf("") }
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(10.dp)) {
                         val on = p.getBoolean("discountActive") == true
                         Text("${p.text("name")} — ${p.text("price")} ج.م" + if (on) " (خصم ${p.text("discountValue")}%)" else "")
+                        val picture = p.text("imageUrl").ifEmpty { p.text("image") }
+                        if (picture.isNotEmpty()) coil.compose.AsyncImage(picture, null, Modifier.fillMaxWidth().height(110.dp))
+                        TextButton({ target = p.id; change.launch("image/*") }) { Text(if (picture.isEmpty()) "📷 إضافة صورة" else "📷 تغيير الصورة") }
+                        var newPrice by remember { mutableStateOf(p.text("price")) }
+                        Field(newPrice, "السعر") { newPrice = it }
+                        TextButton({ newPrice.toDoubleOrNull()?.let { v -> p.reference.update("price", v).addOnFailureListener(::fail) } }) { Text("💾 حفظ السعر") }
                         Field(percent, "نسبة العرض %") { percent = it }
                         Row {
                             TextButton({
