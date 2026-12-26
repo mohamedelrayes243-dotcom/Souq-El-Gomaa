@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package com.souqelgomaa.app
 
+import androidx.compose.foundation.clickable
 import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.compose.foundation.Image
@@ -681,11 +682,6 @@ private fun SouqDesign(auth: FirebaseAuth, db: FirebaseFirestore) {
     val c = LocalContext.current
     val scope = rememberCoroutineScope()
     val doc = db.collection("settings").document("store")
-    var name by remember(Config.name) { mutableStateOf(Config.name) }
-    var phone by remember(Config.phone) { mutableStateOf(Config.phone) }
-    var whatsapp by remember(Config.whatsapp) { mutableStateOf(Config.whatsapp) }
-    var landline by remember(Config.landline) { mutableStateOf(Config.landline) }
-    var about by remember(Config.about) { mutableStateOf(Config.about) }
     var busy by remember { mutableStateOf(false) }
     var target by remember { mutableStateOf("logo") }
     fun save(values: Map<String, Any>) {
@@ -704,9 +700,9 @@ private fun SouqDesign(auth: FirebaseAuth, db: FirebaseFirestore) {
                         }
                         save(when (target) {
                             "logo" -> mapOf("logo" to url)
-                            "food" -> mapOf("texts" to mapOf("foodImage" to url))
-                            "promo1Image", "promo2Image" -> mapOf("texts" to mapOf(target to url))
-                            else -> mapOf("slides" to Config.slides + url)
+                            "slides" -> mapOf("slides" to Config.slides + url)
+                            "slides2" -> mapOf("slides2" to Config.slides2 + url)
+                            else -> mapOf("texts" to mapOf(target to url))
                         })
                     } catch (e: Exception) { c.toast(e.message ?: "تعذر رفع الصورة") }
                     busy = false
@@ -714,49 +710,102 @@ private fun SouqDesign(auth: FirebaseAuth, db: FirebaseFirestore) {
             }.addOnFailureListener { busy = false; c.toast("سجل دخول المدير تاني") }
         }
     }
+    fun image(to: String) { target = to; pick.launch("image/*") }
+    fun show(key: String, on: Boolean) = save(mapOf("hidden" to if (on) Config.hidden - key else Config.hidden + key))
+
+    @Composable
+    fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
+        var open by remember { mutableStateOf(false) }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text((if (open) "▼ " else "◀ ") + title, Modifier.fillMaxWidth().clickable { open = !open }.padding(4.dp), fontSize = 18.sp)
+                if (open) content()
+            }
+        }
+    }
+    @Composable
+    fun Edit(label: String, value: String, store: (String) -> Unit) {
+        var v by remember(value) { mutableStateOf(value) }
+        Field(v, label) { v = it }
+        if (v != value) TextButton({ store(v.trim()) }) { Text("💾 حفظ") }
+    }
+    @Composable
+    fun Words(key: String, label: String) = Edit("$label (فاضي = الأصلي)", Config.texts[key].orEmpty()) { save(mapOf("texts" to mapOf(key to it))) }
+    @Composable
+    fun Toggle2(key: String, label: String) = Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f))
+        Switch(Config.shows(key), { show(key, it) })
+    }
+    @Composable
+    fun Pictures(field: String, list: List<String>) {
+        Big("➕ إضافة صورة (${list.size})") { image(field) }
+        list.forEach { url ->
+            coil.compose.AsyncImage(url, null, Modifier.fillMaxWidth().height(110.dp))
+            TextButton({ save(mapOf(field to list - url)) }) { Text("🗑️ حذف الصورة") }
+        }
+    }
+    @Composable
+    fun OnePicture(key: String, label: String) {
+        Big("🖼️ $label") { image(key) }
+        if (!Config.texts[key].isNullOrBlank()) TextButton({ save(mapOf("texts" to mapOf(key to ""))) }) { Text("🗑️ حذف $label") }
+    }
+
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (busy) Text("جاري رفع الصورة...")
-        Field(name, "اسم المتجر") { name = it }
-        Field(phone, "رقم خدمة العملاء") { phone = it }
-        Field(whatsapp, "رقم الواتساب") { whatsapp = it }
-        Field(landline, "التليفون الأرضي") { landline = it }
-        Field(about, "كلام «عن المتجر»") { about = it }
-        Big("💾 حفظ النصوص") {
-            save(mapOf("name" to name.trim(), "phone" to phone.trim(), "whatsapp" to whatsapp.trim(),
-                "landline" to landline.trim(), "about" to about.trim()))
+        Group("🏪 بيانات المتجر") {
+            Edit("اسم المتجر", Config.name) { save(mapOf("name" to it)) }
+            Edit("رقم خدمة العملاء", Config.phone) { save(mapOf("phone" to it)) }
+            Edit("رقم الواتساب", Config.whatsapp) { save(mapOf("whatsapp" to it)) }
+            Edit("التليفون الأرضي", Config.landline) { save(mapOf("landline" to it)) }
+            Edit("عن المتجر", Config.about) { save(mapOf("about" to it)) }
         }
-        NewLookSettings { save(it) }
-        Text("لون المتجر")
-        Row(Modifier.horizontalScroll(rememberScrollState())) {
-            listOf("أخضر" to "006B4F", "أسود" to "111111", "أزرق" to "0D47A1", "أحمر" to "B71C1C", "بنفسجي" to "4A148C")
-                .forEach { (label, hex) -> FilterChip(false, { save(mapOf("color" to hex)) }, { Text(label) }, Modifier.padding(3.dp)) }
+        Group("🎨 اللون والشعار") {
+            Row(Modifier.horizontalScroll(rememberScrollState())) {
+                listOf("أخضر" to "006B4F", "أسود" to "111111", "أزرق" to "0D47A1", "أحمر" to "B71C1C", "بنفسجي" to "4A148C")
+                    .forEach { (label, hex) -> FilterChip(false, { save(mapOf("color" to hex)) }, { Text(label) }, Modifier.padding(3.dp)) }
+            }
+            Big("🖼️ تغيير الشعار") { image("logo") }
         }
-        Big("🖼️ تغيير الشعار") { target = "logo"; pick.launch("image/*") }
-        Text("صور البانر الرئيسي (${Config.slides.size})")
-        Big("➕ إضافة صورة للبانر") { target = "slide"; pick.launch("image/*") }
-        Config.slides.forEach { url ->
-            coil.compose.AsyncImage(url, null, Modifier.fillMaxWidth().height(110.dp))
-            TextButton({ save(mapOf("slides" to Config.slides - url)) }) { Text("حذف الصورة") }
+        Group("🖼️ البنر العلوي") {
+            Pictures("slides", Config.slides)
+            Words("heroTitle", "العنوان"); Words("heroSub", "السطر التاني"); Words("bannerButton", "زرار تسوق الآن")
+            Toggle2("heroText", "الكلام فوق الصور"); Toggle2("heroButton", "إظهار الزرار")
         }
-        Big("🍽️ تغيير صورة المأكولات") { target = "food"; pick.launch("image/*") }
-        listOf("promo1Image" to "الكارت اليمين", "promo2Image" to "الكارت الشمال").forEach { (key, label) ->
-            Big("🖼️ صورة $label") { target = key; pick.launch("image/*") }
-            TextButton({ save(mapOf("texts" to mapOf(key to ""))) }) { Text("حذف صورة $label") }
+        Group("🖼️ البنر السفلي") { Pictures("slides2", Config.slides2) }
+        Group("🎁 كروت الخصم والشحن") {
+            listOf("promo1" to "الكارت اليمين", "promo2" to "الكارت الشمال").forEach { (key, label) ->
+                Toggle2("${key}card", label); Words(key, "كلام $label"); Words("${key}Button", "زرار $label")
+                OnePicture("${key}Image", "صورة $label")
+            }
         }
-        DesignMenus(::save)
-        Text("ترتيب وإظهار أقسام الرئيسية")
-        val labels = mapOf("ads" to "📢 الإعلانات", "offers" to "⚡ عروض اليوم", "banner" to "🖼️ البانر", "food" to "🍽️ المأكولات",
-            "cats" to "🗂️ الأقسام", "promos" to "🎁 كروت الخصم والتوصيل", "best" to "🔥 الأكثر مبيعاً", "new" to "⭐ وصل حديثاً")
-        Config.order.forEachIndexed { i, key ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(labels[key] ?: key, Modifier.weight(1f))
-                TextButton({
-                    val list = Config.order.toMutableList()
-                    java.util.Collections.swap(list, i, i - 1)
-                    save(mapOf("order2" to list))
-                }, enabled = i > 0) { Text("▲") }
-                Switch(key !in Config.hidden, { show -> save(mapOf("hidden" to if (show) Config.hidden - key else Config.hidden + key)) })
+        Group("✏️ العناوين والنصوص") {
+            Words("offers", "عروض اليوم"); Words("best", "الأكثر مبيعاً"); Words("new", "وصل حديثاً"); Words("products", "المنتجات")
+            Words("footerTitle", "أسفل الصفحة"); Words("copyright", "سطر الحقوق"); Words("foodButton", "زر المأكولات")
+            OnePicture("foodImage", "صورة المأكولات")
+        }
+        Group("📱 القائمة السفلية") {
+            listOf("home" to "الرئيسية", "food" to "المطاعم", "favs" to "المفضلة", "cart" to "السلة", "settings" to "حسابي").forEach { (r, t) ->
+                Words("tab:$r", "اسم $t"); Words("icon:tab:$r", "أيقونة $t (إيموجي)")
+                if (r != "settings") Toggle2("tab:$r", "إظهار $t")
+            }
+        }
+        Group("👁️ إظهار وإخفاء") { Toggle2("search", "البحث"); Toggle2("ai", "المساعد الذكي"); Toggle2("chat", "زر المحادثة") }
+        Group("↕️ أقسام الرئيسية وترتيبها") {
+            val labels = mapOf("ads" to "الإعلانات", "offers" to "عروض اليوم", "banner" to "البنر العلوي", "food" to "المأكولات",
+                "cats" to "الأقسام", "promos" to "كروت الخصم والشحن", "best" to "الأكثر مبيعاً", "new" to "وصل حديثاً", "banner2" to "البنر السفلي")
+            Config.order.forEachIndexed { i, key ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(labels[key] ?: key, Modifier.weight(1f))
+                    fun move(to: Int) {
+                        val list = Config.order.toMutableList()
+                        java.util.Collections.swap(list, i, to)
+                        save(mapOf("order2" to list))
+                    }
+                    TextButton({ move(i - 1) }, enabled = i > 0) { Text("▲") }
+                    TextButton({ move(i + 1) }, enabled = i < Config.order.lastIndex) { Text("▼") }
+                    Switch(Config.shows(key), { show(key, it) })
+                }
             }
         }
     }
