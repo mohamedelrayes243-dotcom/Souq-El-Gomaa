@@ -185,6 +185,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (showLastCrash(this)) return
         initFirebase(this)
+        // لو العميل مش عايز التطبيق يفتكره، بيخرج من الحساب مع الفتحة الجديدة
+        if (savedInstanceState == null && !getSharedPreferences("login", Context.MODE_PRIVATE).getBoolean("remember", true)) auth.signOut()
         runCatching { Store.start(this) }.onFailure {
             getSharedPreferences("souq", Context.MODE_PRIVATE).edit().clear().apply()
         }
@@ -362,7 +364,7 @@ fun App() {
             composable("product/{id}") { e ->
                 Store.products.find { it.id == e.arguments?.getString("id") }?.let { Details(it) }
             }
-            composable("cart") { Cart { nav.navigate(if (auth.currentUser == null) "me" else "checkout") } }
+            composable("cart") { Cart({ go("all") }) { nav.navigate(if (auth.currentUser == null) "me" else "checkout") } }
             composable("me") { Account({ go("home") }) { sheet = "orders" } }
             composable("checkout") { Checkout { go("home") } }
             composable("orders") { Orders { go("all") } }
@@ -423,11 +425,9 @@ fun Home(open: (String) -> Unit, go: (String) -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(Config.t("footerTitle", "🚚 توصيل للمنزل"), color = Color.White)
                 Text("خدمة العملاء", color = Color.White, fontSize = 20.sp, modifier = Modifier.padding(8.dp))
-                Big("اتصال: ${Config.phone}") { c.view("tel:${Config.phone}") }
-                Big("واتساب: ${Config.whatsapp}") { c.view("https://wa.me/2${Config.whatsapp}") }
-                Big("اتصال: ${Config.landline}") { c.view("tel:${Config.landline}") }
+                Big("🎧 خدمة العملاء") { sheet = "chat" }
             Service("🚚", "توصيل للمنزل", "تسوق من مكانك بسهولة") { go("all") }
-            Service("💬", "خدمة العملاء", "أرقام التواصل") { c.view("https://wa.me/2${Config.whatsapp}") }
+            Service("🎧", "خدمة العملاء", "كلمنا في الشات") { sheet = "chat" }
                 Big("عن المتجر") { about = true }
                 Text(Config.t("copyright", "© 2026 سوق الجمعة"), color = Color.White)
             }
@@ -580,33 +580,65 @@ fun Details(p: Product) {
 }
 
 @Composable
-fun Cart(checkout: () -> Unit) {
+fun Cart(browse: () -> Unit = {}, checkout: () -> Unit) {
     val c = LocalContext.current
     var code by remember { mutableStateOf("") }
     val lines = Store.lines()
-    val shape = RoundedCornerShape(10.dp)
-    if (lines.isEmpty()) Text("السلة فارغة", Modifier.fillMaxWidth().padding(32.dp))
-    lines.forEach { (p, n) ->
-        Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            AsyncImage(p.image, p.name, Modifier.size(48.dp))
-            Column(Modifier.weight(1f).padding(horizontal = 6.dp)) { Text(p.name, maxLines = 2); Text("${p.sale} ج.م") }
-            TextButton({ Store.qty(p.id, n - 1) }) { Text("−") }
-            Text("$n")
-            TextButton({ Store.qty(p.id, n + 1) }) { Text("+") }
-            TextButton({ Store.qty(p.id, 0) }) { Text("حذف", color = Color(0xFFD32F2F)) }
+    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        if (lines.isEmpty()) {
+            AsyncImage(Images.emptyCart, null, Modifier.size(130.dp).clip(RoundedCornerShape(20.dp)))
+            Text("السلة فارغة", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Green)
+            Text("أضف منتجات إلى سلتك الآن وابدأ التسوق", color = Color.Gray)
+            SunButton("تصفح العروض والمنتجات ←", browse)
         }
-        HorizontalDivider()
+        lines.forEach { (p, n) ->
+            SoftCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AsyncImage(p.image, p.name, Modifier.size(52.dp))
+                    Column(Modifier.weight(1f).padding(horizontal = 6.dp)) { Text(p.name, maxLines = 2); Text("${p.sale} ج.م", color = Green) }
+                    TextButton({ Store.qty(p.id, n - 1) }) { Text("−") }
+                    Text("$n")
+                    TextButton({ Store.qty(p.id, n + 1) }) { Text("+") }
+                    TextButton({ Store.qty(p.id, 0) }) { Text("حذف", color = Color(0xFFD32F2F)) }
+                }
+            }
+        }
+        OutlinedTextField(code, { code = it }, Modifier.fillMaxWidth(), placeholder = { Text("🎟️ أدخل كود الخصم") }, singleLine = true,
+            shape = RoundedCornerShape(14.dp), trailingIcon = {
+                Button({ Store.applyCoupon(code, c) }, Modifier.padding(end = 6.dp), shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Color.White)) { Text("تطبيق") }
+            })
+        SoftCard {
+            SumLine("إجمالي المنتجات بعد عروضها", Store.total())
+            if (Store.discount() > 0) SumLine("خصم الكوبون", Store.discount())
+            HorizontalDivider()
+            SumLine("الإجمالي النهائي", Store.total() - Store.discount(), true)
+        }
+        YellowButton(if (lines.isEmpty()) "متابعة التسوق" else "متابعة وإتمام الطلب") { if (lines.isEmpty()) browse() else checkout() }
     }
-    Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(code, { code = it }, Modifier.weight(1f), placeholder = { Text("أدخل كود الخصم") }, singleLine = true)
-        Button({ Store.applyCoupon(code, c) }, Modifier.padding(start = 8.dp), shape = shape) { Text("تطبيق") }
-    }
-    Text("إجمالي المنتجات بعد عروضها: ${"%.2f".format(Store.total())} ج.م")
-    if (Store.discount() > 0) Text("خصم الكوبون: ${Store.discount()} ج.م")
-    HorizontalDivider(Modifier.padding(vertical = 6.dp))
-    Text("الإجمالي النهائي: ${"%.2f".format(Store.total() - Store.discount())} ج.م", fontSize = 20.sp)
-    if (lines.isNotEmpty()) Button(checkout, Modifier.fillMaxWidth().padding(top = 8.dp), shape = shape) { Text("متابعة وإتمام الطلب") }
 }
+
+@Composable
+fun SoftCard(content: @Composable ColumnScope.() -> Unit) =
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+    }
+
+@Composable
+fun SumLine(label: String, value: Double, big: Boolean = false) = Row(Modifier.fillMaxWidth()) {
+    Text(label, Modifier.weight(1f), fontSize = if (big) 19.sp else 14.sp, fontWeight = if (big) FontWeight.Bold else FontWeight.Normal,
+        color = if (big) Green else MaterialTheme.colorScheme.onSurface)
+    Text("${"%.2f".format(value)} ج.م", fontSize = if (big) 19.sp else 14.sp, fontWeight = if (big) FontWeight.Bold else FontWeight.Normal)
+}
+
+@Composable
+fun YellowButton(text: String, enabled: Boolean = true, onClick: () -> Unit) =
+    Button(onClick, Modifier.fillMaxWidth().height(50.dp), enabled = enabled, shape = RoundedCornerShape(12.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFD600), contentColor = Color(0xFF10233F))) {
+        Text(text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+    }
 
 @Composable
 fun Field(value: String, label: String, onChange: (String) -> Unit) =
@@ -616,7 +648,9 @@ fun Field(value: String, label: String, onChange: (String) -> Unit) =
 fun Account(guest: () -> Unit, orders: () -> Unit) {
     val c = LocalContext.current
     var user by remember { mutableStateOf(auth.currentUser) }
-    var email by remember { mutableStateOf("") }
+    val login = remember { c.getSharedPreferences("login", Context.MODE_PRIVATE) }
+    var remember_ by remember { mutableStateOf(login.getBoolean("remember", true)) }
+    var email by remember { mutableStateOf(login.getString("email", "").orEmpty()) }
     var pass by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
@@ -656,6 +690,10 @@ fun Account(guest: () -> Unit, orders: () -> Unit) {
                 Field(phone, "الموبايل") { phone = it }
                 LocationButton(place) { place = it }
             }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(remember_, { remember_ = it; login.edit().putBoolean("remember", it).apply() })
+                Text("تذكرني")
+            }
             TextButton({
                 if (email.isBlank()) c.toast("اكتب الإيميل الأول")
                 else auth.sendPasswordResetEmail(email.trim()).addOnCompleteListener {
@@ -663,6 +701,7 @@ fun Account(guest: () -> Unit, orders: () -> Unit) {
                 }
             }, Modifier.align(Alignment.Start)) { Text("نسيت كلمة المرور؟") }
             Button({
+                login.edit().putBoolean("remember", remember_).putString("email", if (remember_) email.trim() else "").apply()
                 if (email.isBlank() || pass.length < 6 || (register && name.length < 2)) c.toast("كمّل البيانات (كلمة المرور 6 على الأقل)")
                 else {
                     busy = true
@@ -719,9 +758,16 @@ fun Checkout(done: () -> Unit) {
     val labels = listOf("الاسم", "الموبايل", "المحافظة", "المدينة", "العنوان")
     LazyColumn(contentPadding = PaddingValues(16.dp)) {
         item {
-            labels.forEachIndexed { i, l -> Field(f[i], l) { v -> f = f.toMutableList().also { it[i] = v } } }
-            AreaPicker(area) { area = it }
-            Text("طريقة الدفع")
+            Text("بيانات التوصيل", Modifier.padding(bottom = 8.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Green)
+            SoftCard {
+                labels.forEachIndexed { i, l ->
+                    OutlinedTextField(f[i], { v -> f = f.toMutableList().also { it[i] = v } }, Modifier.fillMaxWidth(),
+                        placeholder = { Text(l) }, singleLine = i != 4, shape = RoundedCornerShape(14.dp))
+                }
+                AreaPicker(area) { area = it }
+                LocationButton(location) { location = it }
+            }
+            Text("طريقة الدفع", Modifier.padding(vertical = 8.dp), fontWeight = FontWeight.Bold)
             Row(Modifier.horizontalScroll(rememberScrollState())) {
                 listOf("استلام نقدي", "فودافون كاش / محفظة", "إنستاباي").forEach { m ->
                     FilterChip(pay == m, { pay = m; proof = "" }, { Text(m) }, Modifier.padding(2.dp))
@@ -732,10 +778,13 @@ fun Checkout(done: () -> Unit) {
                 Text("حوّل على: ${target.ifEmpty { "غير متاح حاليًا" }}")
                 Big(if (proof.isEmpty()) "📷 ارفع صورة التحويل" else "✅ تم اختيار الصورة") { pickProof.launch("image/*") }
             }
-            Text("التوصيل: $delivery ج.م")
-            Text("المطلوب: ${"%.2f".format(Store.total() - Store.discount() + delivery)} ج.م", fontSize = 20.sp)
-            LocationButton(location) { location = it }
-            Button({
+            SoftCard {
+                SumLine("المنتجات", Store.total() - Store.discount())
+                SumLine("التوصيل", delivery)
+                HorizontalDivider()
+                SumLine("المطلوب", Store.total() - Store.discount() + delivery, true)
+            }
+            YellowButton("تأكيد الطلب", !busy) {
                 val user = auth.currentUser
                 val lines = Store.lines()
                 if (user == null || lines.isEmpty() || f[0].length < 2 || f[1].length < 8 || f[3].length < 2 || f[4].length < 5 || area.isEmpty() ||
@@ -758,7 +807,7 @@ fun Checkout(done: () -> Unit) {
                         { lines.forEach { Store.qty(it.first.id, 0) }; c.toast("تم إرسال طلبك"); Store.coupon = null; done() },
                         { busy = false; c.toast("تعذر إرسال الطلب") })
                 }
-            }, Modifier.fillMaxWidth(), enabled = !busy) { Text("تأكيد الطلب") }
+            }
         }
     }
 }
@@ -876,7 +925,7 @@ fun Food(order: () -> Unit) {
         AsyncImage(Config.t("foodImage", "file:///android_asset/food.jpg"), "المأكولات", Modifier.fillMaxSize(),
             contentScale = androidx.compose.ui.layout.ContentScale.Crop)
         Box(Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 6.dp)) {
-            SunButton(Config.t("foodButton", "اذهب الآن ←"), order)
+            SunButton(Config.t("foodButton", "اذهب الآن").trim().removeSuffix("←").trim() + " ←", order)
         }
     }
 }
