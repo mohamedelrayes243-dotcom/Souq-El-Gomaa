@@ -266,7 +266,12 @@ fun SupportThread(customerId: String, customerName: String, fromSupport: Boolean
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = state, contentPadding = PaddingValues(10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (list.isEmpty()) item { Text(if (fromSupport) "مفيش رسائل لسه" else "أهلاً بيك 👋 اكتب رسالتك أو ابعت صورة أو تسجيل") }
-            items(list, key = { it.id }) { m -> Bubble(customerId, m, (m.text("from") == "support") == fromSupport) }
+            items(list, key = { it.id }) { m ->
+                Row(verticalAlignment = Alignment.Bottom) {
+                    if (!fromSupport && m.text("from") == "support") androidx.compose.material3.Text("🛒", Modifier.padding(4.dp), fontSize = 20.sp)
+                    Box(Modifier.weight(1f)) { Bubble(customerId, m, (m.text("from") == "support") == fromSupport) }
+                }
+            }
         }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (recorder != null) Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -325,7 +330,7 @@ private fun SupportWindow(close: () -> Unit) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Card(Modifier.fillMaxWidth().height(540.dp), shape = RoundedCornerShape(24.dp)) {
                 Row(Modifier.fillMaxWidth().background(Green).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("🎧 خدمة العملاء", Modifier.weight(1f), color = Color.White, fontSize = 18.sp)
+                    Text("🛒 خدمة العملاء", Modifier.weight(1f), color = Color.White, fontSize = 18.sp)
                     TextButton(close) { Text("✕", color = Color.White, fontSize = 18.sp) }
                 }
                 HorizontalDivider(Modifier.padding(top = 6.dp))
