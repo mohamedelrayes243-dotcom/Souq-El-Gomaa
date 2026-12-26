@@ -1,6 +1,15 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package com.souqelgomaa.app
 
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material3.Icon
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.layout.ContentScale
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -222,9 +231,9 @@ fun App() {
         if (isMerchant) Triple("merchant", "إدارة التاجر", "🏪") else null,
         if (isCourier) Triple("courier", "المندوب", "🛵") else null,
         if (isSupport) Triple("support", "خدمة العملاء", "🎧") else null)
-    val tabs = listOf(Triple("home", "الرئيسية", "🏠"), Triple("cats", "الأقسام", "🗂️"),
+    val tabs = listOf(Triple("home", "الرئيسية", "🏠"), Triple("food", "المطاعم", "🍽️"),
         Triple("favs", "المفضلة", "♡"), Triple("cart", "السلة", "🛒")) + panels +
-        Triple("settings", "الإعدادات", "⚙️")
+        Triple("settings", "حسابي", "👤")
     val c = LocalContext.current
     fun go(r: String) {
         if (r.startsWith("http") || r.startsWith("tel:")) c.view(r)
@@ -239,6 +248,9 @@ fun App() {
             go("support")
         }
     }
+    // تصغير كل العناصر شوية عشان الشاشة ما تبقاش مليانة
+    val d = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(d.density * 0.88f, d.fontScale)) {
     Scaffold(
         topBar = {
             Header(back = if (tabs.none { it.first == route }) ({ nav.popBackStack(); Unit }) else null,
@@ -249,10 +261,14 @@ fun App() {
             NavigationBar {
                 tabs.filter { it.first == "settings" || it in panels || Config.shows("tab:${it.first}") }.forEach { (r, baseLabel, baseIcon) ->
                     val label = Config.t("tab:$r", baseLabel)
-                    val icon = Config.t("icon:tab:$r", baseIcon)
+                    val custom = Config.texts["icon:tab:$r"].orEmpty()
+                    val vector = mapOf("home" to Icons.Filled.Home, "food" to Icons.Filled.List, "favs" to Icons.Filled.FavoriteBorder,
+                        "cart" to Icons.Filled.ShoppingCart, "settings" to Icons.Filled.Person)[r]
                     val count = if (r == "cart") Store.cart.size else if (r == "favs") Store.favs.size else panelCount(r)
                     NavigationBarItem(selected = route == r, onClick = { go(r) }, label = { Text(label, fontSize = 10.sp, maxLines = 1) },
-                        icon = { BadgedBox(badge = { if (count > 0) Badge { Text("$count") } }) { Text(icon, fontSize = 22.sp) } })
+                        icon = { BadgedBox(badge = { if (count > 0) Badge { Text("$count") } }) {
+                            if (vector != null && custom.isBlank()) Icon(vector, label) else Text(custom.ifBlank { baseIcon }, fontSize = 22.sp)
+                        } })
                 }
             }
         }
@@ -351,6 +367,7 @@ fun App() {
             composable("orders") { Orders { go("all") } }
         }
     }
+    }
 }
 
 @Composable
@@ -420,7 +437,7 @@ fun Home(open: (String) -> Unit, go: (String) -> Unit) {
             Service("🚚", "توصيل للمنزل", "تسوق من مكانك بسهولة") { go("all") }
             Service("💬", "خدمة العملاء", "أرقام التواصل") { c.view("https://wa.me/2${Config.whatsapp}") }
                 Big("عن المتجر") { about = true }
-                Text(Config.t("copyright", "© 2026 Souq El Gomaa — سوق الجمعة"), color = Color.White)
+                Text(Config.t("copyright", "© 2026 سوق الجمعة"), color = Color.White)
             }
     }
 }
