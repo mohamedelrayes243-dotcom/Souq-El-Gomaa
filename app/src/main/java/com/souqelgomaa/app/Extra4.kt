@@ -50,29 +50,13 @@ fun QuickList(kind: String, open: (String) -> Unit) {
     Grid(list, open)
 }
 
+// وصل حديثاً والأكثر مبيعاً بنفس كارت عروض اليوم
 @Composable
-private fun SmallShelf(title: String, list: List<Product>, open: (String) -> Unit) {
-    if (list.isEmpty()) return
-    Text(title, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), fontSize = 15.sp, fontWeight = FontWeight.Bold)
-    LazyRow(contentPadding = PaddingValues(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(list.take(10), key = { it.id }) { p ->
-            Card(Modifier.width(104.dp).clickable { open(p.id) }, shape = RoundedCornerShape(14.dp)) {
-                AsyncImage(p.image, p.name, Modifier.fillMaxWidth().height(76.dp).padding(4.dp), contentScale = ContentScale.Fit)
-                Column(Modifier.padding(6.dp)) {
-                    Text(p.name, maxLines = 1, fontSize = 11.sp)
-                    Text("${p.sale} ج.م", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun NewAndBest(open: (String) -> Unit) {
+fun NewAndBest(open: (String) -> Unit, go: (String) -> Unit) {
     val all = Store.products.filter(::inStore)
     Column {
-        if (Config.shows("new")) SmallShelf(Config.t("new", "⭐ وصل حديثاً"), newest(all), open)
-        if (Config.shows("best")) SmallShelf(Config.t("best", "🔥 الأكثر مبيعاً"), byDemand(all, popularity()), open)
+        if (Config.shows("new")) Shelf(Config.t("new", "وصل حديثاً").trimStart { !it.isLetter() }, newest(all), open) { go("list/new") }
+        if (Config.shows("best")) Shelf(Config.t("best", "الأكثر مبيعاً").trimStart { !it.isLetter() }, byDemand(all, popularity()), open) { go("list/best") }
     }
 }
 
@@ -88,7 +72,7 @@ fun AdTiles(open: (String) -> Unit, go: (String) -> Unit) {
     }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(30000); now = System.currentTimeMillis() } }
     Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(Triple("food", "🍽️ المطاعم", "food"), Triple("cats", "🗂️ الأقسام", "cats")).forEach { (slot, label, route) ->
+        listOf(Triple("food", "المطاعم", "food"), Triple("cats", "الأقسام", "cats")).filter { Config.shows("tile:ad_${it.first}") }.forEach { (slot, label, route) ->
             val ad = ads.firstOrNull {
                 it.getString("slot") == slot && (it.getTimestamp("endAt")?.toDate()?.time ?: Long.MAX_VALUE) > now
             }
@@ -96,8 +80,9 @@ fun AdTiles(open: (String) -> Unit, go: (String) -> Unit) {
                 val product = ad?.text("productId").orEmpty()
                 if (product.isNotEmpty()) open(product) else go(route)
             }, Alignment.Center) {
-                if (ad != null) AsyncImage(ad.text("image"), ad.text("title"), Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                Text(ad?.text("title")?.ifEmpty { label } ?: label, Modifier.align(if (ad != null) Alignment.BottomCenter else Alignment.Center)
+                val picture = ad?.text("image") ?: Config.texts["tileImage:ad_$slot"].orEmpty()
+                if (picture.isNotEmpty()) AsyncImage(picture, label, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                Text(ad?.text("title")?.ifEmpty { label } ?: label, Modifier.align(if (picture.isNotEmpty()) Alignment.BottomCenter else Alignment.Center)
                     .padding(4.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = 0.45f)).padding(horizontal = 8.dp, vertical = 2.dp),
                     color = Color.White, fontSize = 13.sp, maxLines = 1)
             }
