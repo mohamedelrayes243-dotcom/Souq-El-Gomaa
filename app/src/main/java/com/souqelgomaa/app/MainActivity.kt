@@ -415,7 +415,7 @@ fun Header(back: (() -> Unit)?, go: (String) -> Unit, route: String) {
 @Composable
 fun Home(open: (String) -> Unit, go: (String) -> Unit) {
     val c = LocalContext.current
-    ProductList(Store.products.filter(::inStore).filter { p -> productMatches(headerQuery, p) ||
+    ProductList(Store.products.filter(::inStore).filter { p -> headerQuery.isNotBlank() && productMatches(headerQuery, p) ||
             Store.categories.any { it.id == p.category && headerQuery.isNotBlank() && it.name.contains(headerQuery.trim()) } },
         open, header = { if (headerQuery.isBlank()) SouqSections(open, go) }, search = false, compact = true) {
             var about by remember { mutableStateOf(false) }
@@ -487,7 +487,7 @@ fun Grid(list: List<Product>, open: (String) -> Unit, header: (@Composable () ->
     if (list.isEmpty() && footer == null) Box(Modifier.fillMaxSize(), Alignment.Center) { Text("مفيش منتجات هنا") }
     else LazyVerticalGrid(GridCells.Adaptive(if (compact) 112.dp else 160.dp), contentPadding = PaddingValues(6.dp)) {
         if (header != null) item(span = { GridItemSpan(maxLineSpan) }) { header() }
-        if (list.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Text("مفيش منتجات هنا", Modifier.padding(30.dp)) }
+        if (list.isEmpty() && header == null) item(span = { GridItemSpan(maxLineSpan) }) { Text("مفيش منتجات هنا", Modifier.padding(30.dp)) }
         if (compact) items(list, key = { it.id }) { p -> Box(Modifier.padding(3.dp), Alignment.Center) { DealCard(p, open) } }
         else items(list, key = { it.id }) { p ->
             Card(Modifier.padding(5.dp).clickable { open(p.id) }) {
