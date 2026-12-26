@@ -6,6 +6,9 @@ import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material3.Icon
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -227,7 +230,7 @@ fun App() {
         if (isCourier) Triple("courier", "المندوب", "🛵") else null,
         if (isSupport) Triple("support", "خدمة العملاء", "🎧") else null)
     val tabs = listOf(Triple("home", "الرئيسية", "🏠"), Triple("food", "المطاعم", "🍽️"),
-        Triple("favs", "المفضلة", "♡"), Triple("cart", "السلة", "🛒")) + panels +
+        Triple("all", "المنتجات", "🛍️"), Triple("favs", "المفضلة", "♡"), Triple("cart", "السلة", "🛒")) + panels +
         Triple("settings", "حسابي", "👤")
     val c = LocalContext.current
     fun go(r: String) {
@@ -245,7 +248,7 @@ fun App() {
     }
     // تصغير كل العناصر شوية عشان الشاشة ما تبقاش مليانة
     val d = LocalDensity.current
-    CompositionLocalProvider(LocalDensity provides Density(d.density * 0.88f, d.fontScale)) {
+    CompositionLocalProvider(LocalDensity provides Density(d.density * (Config.texts["scale"]?.toFloatOrNull() ?: 0.88f), d.fontScale)) {
     Scaffold(
         topBar = {
             Header(back = if (tabs.none { it.first == route }) ({ nav.popBackStack(); Unit }) else null,
@@ -257,7 +260,7 @@ fun App() {
                 tabs.filter { it.first == "settings" || it in panels || Config.shows("tab:${it.first}") }.forEach { (r, baseLabel, baseIcon) ->
                     val label = Config.t("tab:$r", baseLabel)
                     val custom = Config.texts["icon:tab:$r"].orEmpty()
-                    val vector = mapOf("home" to Icons.Filled.Home, "food" to Icons.Filled.List, "favs" to Icons.Filled.FavoriteBorder,
+                    val vector = mapOf("home" to Icons.Filled.Home, "food" to Icons.Filled.List, "all" to Icons.Filled.Menu, "favs" to Icons.Filled.FavoriteBorder,
                         "cart" to Icons.Filled.ShoppingCart, "settings" to Icons.Filled.Person)[r]
                     val count = if (r == "cart") Store.cart.size else if (r == "favs") Store.favs.size else panelCount(r)
                     NavigationBarItem(selected = route == r, onClick = { go(r) }, label = { Text(label, fontSize = 10.sp, maxLines = 1) },
@@ -625,18 +628,35 @@ fun Account(guest: () -> Unit, orders: () -> Unit) {
         c.toast("مرحبًا بك ${name.trim()}")
         guest()
     }
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        AsyncImage(Config.logo, "الشعار", Modifier.height(110.dp).fillMaxWidth())
+    var show by remember { mutableStateOf(false) }
+    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (user == null) {
-            Text("أهلاً بك، اختر طريقة المتابعة")
-            Field(email, if (register) "البريد الإلكتروني" else "البريد أو رقم الموبايل") { email = it }
-            OutlinedTextField(pass, { pass = it }, Modifier.fillMaxWidth(), label = { Text("كلمة المرور") },
-                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+            Column(Modifier.fillMaxWidth().background(Color(0xFF0B5D3B)).padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("أهلاً بك في ${Config.name}", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Text("سجّل دخولك للاستمتاع بأفضل العروض والخصومات", color = Color.White, fontSize = 13.sp)
+            }
+            Card(Modifier.fillMaxWidth().padding(horizontal = 14.dp), shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(4.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(if (register) "إنشاء حساب" else "تسجيل الدخول", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), singleLine = true,
+                leadingIcon = { androidx.compose.material3.Icon(Icons.Filled.Email, null) },
+                placeholder = { Text(if (register) "البريد الإلكتروني" else "البريد الإلكتروني أو رقم الموبايل") })
+            OutlinedTextField(pass, { pass = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("كلمة المرور") },
+                leadingIcon = { androidx.compose.material3.Icon(Icons.Filled.Lock, null) },
+                trailingIcon = { TextButton({ show = !show }) { Text(if (show) "إخفاء" else "إظهار") } },
+                visualTransformation = if (show) androidx.compose.ui.text.input.VisualTransformation.None else androidx.compose.ui.text.input.PasswordVisualTransformation())
             if (register) {
                 Field(name, "الاسم") { name = it }
                 Field(phone, "الموبايل") { phone = it }
                 LocationButton(place) { place = it }
             }
+            TextButton({
+                if (email.isBlank()) c.toast("اكتب الإيميل الأول")
+                else auth.sendPasswordResetEmail(email.trim()).addOnCompleteListener {
+                    c.toast(if (it.isSuccessful) "بعتنالك رابط على الإيميل" else "تعذر الإرسال")
+                }
+            }, Modifier.align(Alignment.Start)) { Text("نسيت كلمة المرور؟") }
             Button({
                 if (email.isBlank() || pass.length < 6 || (register && name.length < 2)) c.toast("كمّل البيانات (كلمة المرور 6 على الأقل)")
                 else {
@@ -653,21 +673,20 @@ fun Account(guest: () -> Unit, orders: () -> Unit) {
                         }
                     }
                 }
-            }, Modifier.fillMaxWidth(), enabled = !busy) { Text(if (register) "إنشاء الحساب" else "تسجيل الدخول") }
-            OutlinedButton({ register = !register }, Modifier.fillMaxWidth()) {
-                Text(if (register) "عندي حساب" else "إنشاء حساب جديد")
+            }, Modifier.fillMaxWidth().height(50.dp), enabled = !busy, shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFD600), contentColor = Color(0xFF10233F))) {
+                Text(if (register) "إنشاء الحساب" else "تسجيل الدخول", fontWeight = FontWeight.Bold)
             }
-            TextButton({
-                if (email.isBlank()) c.toast("اكتب الإيميل الأول")
-                else auth.sendPasswordResetEmail(email.trim()).addOnCompleteListener {
-                    c.toast(if (it.isSuccessful) "بعتنالك رابط على الإيميل" else "تعذر الإرسال")
+            TextButton({ register = !register }) { Text(if (register) "عندي حساب بالفعل" else "ليس لديك حساب؟ إنشاء حساب جديد") }
+            } }
+            Column(Modifier.padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("أو المتابعة باستخدام", color = Color.Gray)
+                StoreGoogleButton { user = auth.currentUser; guest() }
+                OutlinedButton({ c.startActivity(Intent(c, AuthActivity::class.java)) }, Modifier.fillMaxWidth()) {
+                    Text("📱 الدخول برقم الموبايل / رمز التحقق")
                 }
-            }) { Text("نسيت كلمة المرور؟") }
-            StoreGoogleButton { user = auth.currentUser; guest() }
-            OutlinedButton({ c.startActivity(Intent(c, AuthActivity::class.java)) }, Modifier.fillMaxWidth()) {
-                Text("📱 الدخول برقم الموبايل")
+                TextButton(guest) { Text("المتابعة كزائر") }
             }
-            OutlinedButton(guest, Modifier.fillMaxWidth()) { Text("المتابعة كزائر") }
         } else {
             Text("مرحبًا ${user?.email}")
             if (userRole == "customer") Button(orders, Modifier.fillMaxWidth()) { Text("طلباتي") }
@@ -752,7 +771,7 @@ fun Orders(shop: () -> Unit) {
     if (list.isEmpty()) Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text("📦", fontSize = 56.sp)
         Text("لسه مفيش طلبات", Modifier.padding(12.dp))
-        Big("اذهب للتسوق") { shop() }
+        SunButton("اذهب للتسوق ←", shop)
     }
     else LazyColumn {
         item {
@@ -851,7 +870,7 @@ fun Food(order: () -> Unit) {
         Alignment.BottomCenter) {
         AsyncImage(Config.t("foodImage", "file:///android_asset/food.jpg"), "المأكولات", Modifier.fillMaxSize(),
             contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-        Button(order, Modifier.padding(12.dp)) { Text(Config.t("foodButton", "اطلب الآن")) }
+        Box(Modifier.padding(12.dp)) { SunButton(Config.t("foodButton", "اذهب الآن ←"), order) }
     }
 }
 
