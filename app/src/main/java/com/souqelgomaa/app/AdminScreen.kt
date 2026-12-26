@@ -806,6 +806,11 @@ private fun SouqDesign(auth: FirebaseAuth, db: FirebaseFirestore) {
                 }
             }
         }
+        Group("🟦 مربعات المطاعم والأقسام") {
+            (listOf("ad_food" to "المربع الكبير: المطاعم", "ad_cats" to "المربع الكبير: الأقسام", "all" to "كل الأقسام",
+                "food" to "المطاعم", "orders" to "طلباتي") + Store.categories.filter { it.parent.isEmpty() }.map { it.id to it.name })
+                .forEach { (key, label) -> Toggle2("tile:$key", label); OnePicture("tileImage:$key", "صورة $label") }
+        }
         Group("📐 البنرات الطولية") {
             (1..3).forEach { n -> Toggle2("tall$n", "البنر الطولي $n"); OnePicture("tall${n}Image", "صورة البنر الطولي $n") }
         }
