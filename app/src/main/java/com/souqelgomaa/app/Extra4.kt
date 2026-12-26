@@ -83,8 +83,8 @@ fun AdTiles(open: (String) -> Unit, go: (String) -> Unit) {
                 val picture = ad?.text("image") ?: Config.texts["tileImage:ad_$slot"].orEmpty()
                 if (picture.isNotEmpty()) AsyncImage(picture, label, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 Text(ad?.text("title")?.ifEmpty { label } ?: label, Modifier.align(if (picture.isNotEmpty()) Alignment.BottomCenter else Alignment.Center)
-                    .padding(4.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = 0.45f)).padding(horizontal = 8.dp, vertical = 2.dp),
-                    color = Color.White, fontSize = 13.sp, maxLines = 1)
+                    .padding(5.dp).clip(RoundedCornerShape(50)).background(Sun).padding(horizontal = 14.dp, vertical = 4.dp),
+                    color = Color(0xFF0B3D2E), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
         }
     }
