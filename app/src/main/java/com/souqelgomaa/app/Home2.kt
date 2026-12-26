@@ -1,6 +1,8 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package com.souqelgomaa.app
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
@@ -59,6 +61,11 @@ fun TopBar(back: (() -> Unit)?, go: (String) -> Unit, route: String, counts: Map
         trailingIcon = { if (headerQuery.isNotEmpty()) TextButton({ headerQuery = "" }) { Text("✕") } else VoiceButton { headerQuery = it } },
         colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = MaterialTheme.colorScheme.surface,
             unfocusedContainerColor = MaterialTheme.colorScheme.surface))
+    if (route == "home" && Config.shows("search")) Row(Modifier.fillMaxWidth().background(Green).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
+        quickLists.forEach { (kind, label) ->
+            TextButton({ go("list/$kind") }) { Text(label, color = Color.White, fontSize = 12.sp) }
+        }
+    }
 }
 
 @Composable
@@ -110,9 +117,10 @@ private fun Tile(icon: String, name: String, image: String = "", onClick: () -> 
 
 @Composable
 fun CategoryTiles(go: (String) -> Unit) {
+    val main = sortedCategories()
     LazyRow(contentPadding = PaddingValues(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         item { Tile("🔲", "كل الأقسام") { go("cats") } }
-        items(Store.categories.filter { it.parent.isEmpty() }, key = { it.id }) { k -> Tile(k.icon, k.name, k.image) { go("cat/${k.id}") } }
+        items(main, key = { it.id }) { k -> Tile(k.icon, k.name, k.image) { go("cat/${k.id}") } }
         item { Tile("🍽️", "المطاعم") { go("food") } }
         item { Tile("📦", "طلباتي") { go("orders") } }
         items(Config.links) { l -> Tile(l["icon"].orEmpty(), l["title"].orEmpty()) { go(l["route"].orEmpty()) } }
@@ -176,7 +184,7 @@ fun PromoCards(go: (String) -> Unit) {
                     else TruckIcon(ink)
                     Text(Config.t(key, if (first) "خصومات تصل إلى 70%" else "شحن سريع لباب البيت"), color = ink,
                         fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                    Button({ go(if (first) "all" else "support") }, colors = ButtonDefaults.buttonColors(
+                    Button({ go(if (first) "all" else "all") }, colors = ButtonDefaults.buttonColors(
                         containerColor = if (first) Color.White else Green, contentColor = if (first) Green else Color.White)) {
                         Text(Config.t("${key}Button", if (first) "تسوق الآن ←" else "اعرف المزيد ←"), fontSize = 12.sp)
                     }
