@@ -28,6 +28,7 @@ import kotlinx.coroutines.withContext
 fun HomeOfferForm(uid: String, merchant: String, products: List<DocumentSnapshot>) {
     val c = LocalContext.current
     var product by remember { mutableStateOf("") }
+    var slot by remember { mutableStateOf("banner") }
     var f by remember { mutableStateOf(List(6) { "" }) }
     var image by remember { mutableStateOf<Uri?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -35,27 +36,30 @@ fun HomeOfferForm(uid: String, merchant: String, products: List<DocumentSnapshot
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("⭐ عرض خاص في الرئيسية (مدفوع)", fontSize = 20.sp)
         SouqPicker(products, product) { product = it }
-        listOf("تفاصيل العرض", "نسبة الخصم %", "المبلغ المقترح للإعلان", "نسبة العمولة المقترحة %",
-            "مدة العرض بالأيام", "رابط فيديو قصير (اختياري)").forEachIndexed { i, l ->
+        Row { listOf("food" to "مربع الأكل", "cats" to "مربع الأقسام", "banner" to "بنر").forEach { (v, l) ->
+            androidx.compose.material3.FilterChip(slot == v, { slot = v }, { Text(l) }, Modifier.padding(3.dp)) } }
+        Text("سعر الساعة ${hourPrice()} ج.م — التكلفة ${(f[4].toIntOrNull() ?: 0) * hourPrice()} ج.م")
+        listOf("تفاصيل العرض", "نسبة الخصم %", "ملاحظة للمدير (اختياري)", "نسبة العمولة المقترحة %",
+            "عدد ساعات الإعلان", "رابط فيديو قصير (اختياري)").forEachIndexed { i, l ->
             Field(f[i], l) { v -> f = f.toMutableList().also { it[i] = v } }
         }
         Big(if (image == null) "📷 صورة العرض" else "✅ تم اختيار الصورة") { pick.launch("image/*") }
         Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
             val p = products.find { it.id == product }
             val discount = f[1].toDoubleOrNull()
-            val fee = f[2].toDoubleOrNull()
+            val fee = (f[4].toIntOrNull() ?: 0) * hourPrice()
             val rate = f[3].toDoubleOrNull()
             val days = f[4].toIntOrNull()
             val uri = image
-            if (p == null || uri == null || f[0].isBlank() || discount == null || discount <= 0 || discount >= 100 ||
-                fee == null || fee < 0 || rate == null || rate !in 0.0..100.0 || days == null || days !in 1..60)
+            if (p == null || uri == null || f[0].isBlank() || discount == null || discount < 0 || discount >= 100 ||
+                rate == null || rate !in 0.0..100.0 || days == null || days !in 1..1440)
                 c.toast("كمّل البيانات بشكل صحيح")
             else runCatching { imageData(c, uri) }.onFailure { c.toast("تعذر قراءة الصورة") }.onSuccess { img ->
                 busy = true
                 db.collection("requests").add(mapOf("type" to "homeoffer", "status" to "pending", "merchantId" to uid,
                     "merchantName" to merchant, "productId" to p.id, "productName" to p.text("name"),
                     "data" to mapOf("details" to f[0], "discount" to discount, "fee" to fee, "rate" to rate,
-                        "days" to days, "video" to f[5].trim(), "imageData" to img),
+                        "hours" to days, "slot" to slot, "note" to f[2], "video" to f[5].trim(), "imageData" to img),
                     "createdAt" to FieldValue.serverTimestamp()))
                     .addOnSuccessListener {
                         busy = false; f = List(6) { "" }; image = null; c.toast("اتبعت للمدير")
@@ -84,7 +88,7 @@ fun HomeOfferRequest(r: DocumentSnapshot, auth: FirebaseAuth, store: FirebaseFir
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("⭐ عرض خاص: ${r.text("productName")} — ${r.text("merchantName")}")
             coil.compose.AsyncImage(bytes, null, Modifier.fillMaxWidth().height(150.dp))
-            Text("${d["details"]}\nخصم ${d["discount"]}% لمدة ${d["days"]} يوم")
+            Text("${d["details"]}\nخصم ${d["discount"]}% لمدة ${d["hours"] ?: d["days"]} ${if (d["hours"] != null) "ساعة" else "يوم"}\nالمكان: ${d["slot"] ?: "banner"}")
             Field(fee, "مبلغ الإعلان") { fee = it }
             Field(rate, "نسبة العمولة على العرض %") { rate = it }
             Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
@@ -96,15 +100,16 @@ fun HomeOfferRequest(r: DocumentSnapshot, auth: FirebaseAuth, store: FirebaseFir
                     scope.launch {
                         try {
                             val url = withContext(Dispatchers.IO) { upload(bytes, "image/jpeg", t.token!!) }
-                            val days = d["days"]?.toString()?.toDoubleOrNull()?.toLong() ?: 1L
-                            val end = com.google.firebase.Timestamp(java.util.Date(System.currentTimeMillis() + days * 86_400_000L))
+                            val hours = d["hours"]?.toString()?.toDoubleOrNull()?.toLong()
+                                ?: ((d["days"]?.toString()?.toDoubleOrNull()?.toLong() ?: 1L) * 24)
+                            val end = com.google.firebase.Timestamp(java.util.Date(System.currentTimeMillis() + hours * 3_600_000L))
                             val batch = store.batch()
                             batch.set(store.collection("ads").document(r.id), mapOf("title" to r.text("productName"),
                                 "image" to url, "active" to true, "endAt" to end, "createdAt" to FieldValue.serverTimestamp(),
                                 "merchantId" to r.text("merchantId"), "merchantName" to r.text("merchantName"),
                                 "productId" to r.text("productId"), "details" to d["details"], "discount" to d["discount"],
-                                "video" to d["video"], "fee" to price))
-                            batch.update(store.collection("products").document(r.text("productId")), mapOf(
+                                "video" to d["video"], "fee" to price, "slot" to (d["slot"] ?: "banner")))
+                            if ((d["discount"]?.toString()?.toDoubleOrNull() ?: 0.0) > 0) batch.update(store.collection("products").document(r.text("productId")), mapOf(
                                 "discountActive" to true, "discountType" to "percentage", "discountValue" to d["discount"],
                                 "discountStartAt" to null, "discountEndAt" to end, "offerRate" to percent, "offerEndAt" to end))
                             batch.update(r.reference, mapOf("status" to "approved", "data.imageData" to ""))
