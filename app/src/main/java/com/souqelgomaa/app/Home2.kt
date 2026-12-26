@@ -41,10 +41,15 @@ fun TopBar(back: (() -> Unit)?, go: (String) -> Unit, route: String, counts: Map
         ThemeButton()
         if (back != null) IconButton(back) { Text("➡️") }
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.ShoppingCart, null, Modifier.size(22.dp), tint = Color.White)
-                Text(Config.name, Modifier.padding(start = 6.dp), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            var name by remember { mutableStateOf(auth.currentUser?.displayName.orEmpty()) }
+            DisposableEffect(Unit) {
+                val l = com.google.firebase.auth.FirebaseAuth.AuthStateListener { name = it.currentUser?.displayName.orEmpty() }
+                auth.addAuthStateListener(l)
+                onDispose { auth.removeAuthStateListener(l) }
             }
+            LaunchedEffect(route) { name = auth.currentUser?.displayName.orEmpty() }
+            Text(name.ifBlank { if (auth.currentUser == null) "تسجيل الدخول" else "حسابي" }, Modifier.clickable { go("settings") }.padding(8.dp),
+                color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
         listOf("messages" to Icons.Filled.Email, "notifications" to Icons.Filled.Notifications).forEach { (r, icon) ->
             val n = counts[r] ?: 0
@@ -61,11 +66,6 @@ fun TopBar(back: (() -> Unit)?, go: (String) -> Unit, route: String, counts: Map
         trailingIcon = { if (headerQuery.isNotEmpty()) TextButton({ headerQuery = "" }) { Text("✕") } else VoiceButton { headerQuery = it } },
         colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = MaterialTheme.colorScheme.surface,
             unfocusedContainerColor = MaterialTheme.colorScheme.surface))
-    if (route == "home" && Config.shows("search")) Row(Modifier.fillMaxWidth().background(Green).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
-        quickLists.forEach { (kind, label) ->
-            TextButton({ go("list/$kind") }) { Text(label, color = Color.White, fontSize = 12.sp) }
-        }
-    }
 }
 
 @Composable
@@ -119,16 +119,17 @@ private fun Tile(icon: String, name: String, image: String = "", onClick: () -> 
 fun CategoryTiles(go: (String) -> Unit) {
     val main = sortedCategories()
     LazyRow(contentPadding = PaddingValues(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        item { Tile("🔲", "كل الأقسام") { go("cats") } }
-        items(main, key = { it.id }) { k -> Tile(k.icon, k.name, k.image) { go("cat/${k.id}") } }
-        item { Tile("🍽️", "المطاعم") { go("food") } }
-        item { Tile("📦", "طلباتي") { go("orders") } }
+        fun img(key: String, other: String = "") = Config.texts["tileImage:$key"].orEmpty().ifEmpty { other }
+        if (Config.shows("tile:all")) item { Tile("🔲", "كل الأقسام", img("all")) { go("cats") } }
+        items(main.filter { Config.shows("tile:${it.id}") }, key = { it.id }) { k -> Tile(k.icon, k.name, img(k.id, k.image)) { go("cat/${k.id}") } }
+        if (Config.shows("tile:food")) item { Tile("🍽️", "المطاعم", img("food")) { go("food") } }
+        if (Config.shows("tile:orders")) item { Tile("📦", "طلباتي", img("orders")) { go("orders") } }
         items(Config.links) { l -> Tile(l["icon"].orEmpty(), l["title"].orEmpty()) { go(l["route"].orEmpty()) } }
     }
 }
 
 @Composable
-private fun DealCard(p: Product, open: (String) -> Unit) {
+fun DealCard(p: Product, open: (String) -> Unit) {
     Card(Modifier.width(108.dp).clickable { open(p.id) }, shape = RoundedCornerShape(16.dp)) {
         Box {
             AsyncImage(p.image, p.name, Modifier.fillMaxWidth().height(84.dp).padding(6.dp), contentScale = ContentScale.Fit)
@@ -150,7 +151,7 @@ private fun DealCard(p: Product, open: (String) -> Unit) {
 }
 
 @Composable
-private fun Shelf(title: String, list: List<Product>, open: (String) -> Unit, all: () -> Unit) {
+fun Shelf(title: String, list: List<Product>, open: (String) -> Unit, all: () -> Unit) {
     if (list.isEmpty()) return
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f), fontSize = 19.sp, fontWeight = FontWeight.Bold)
@@ -163,7 +164,7 @@ private fun Shelf(title: String, list: List<Product>, open: (String) -> Unit, al
 
 @Composable
 fun TodayOffers(open: (String) -> Unit, go: (String) -> Unit) =
-    Shelf(Config.t("offers", "⚡ عروض اليوم"), Store.products.filter { inStore(it) && it.sale < it.price }, open) { go("all") }
+    Shelf(Config.t("offers", "عروض اليوم").trimStart { !it.isLetter() }, Store.products.filter { inStore(it) && it.sale < it.price }, open) { go("all") }
 
 @Composable
 fun BestSellers(open: (String) -> Unit, go: (String) -> Unit) =
