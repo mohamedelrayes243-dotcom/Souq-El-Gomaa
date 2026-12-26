@@ -277,7 +277,7 @@ fun ManagerAds(auth: FirebaseAuth, db: FirebaseFirestore) {
             }
         }) { Text(if (busy) "جاري الحفظ..." else "💾 حفظ الإعلان") }
         if (editing != null) OutlinedButton({ reset() }, Modifier.fillMaxWidth()) { Text("إلغاء التعديل") }
-        list.forEach { d ->
+        list.filter { matches(adminQ, it.getString("title").orEmpty()) }.sortedBy { it.getString("title").orEmpty() }.forEach { d ->
             Card(Modifier.fillMaxWidth()) {
                 AsyncImage(d.text("image"), null, Modifier.fillMaxWidth().height(120.dp), contentScale = ContentScale.Crop)
                 Column(Modifier.padding(10.dp)) {
