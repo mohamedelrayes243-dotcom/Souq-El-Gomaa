@@ -725,6 +725,7 @@ private fun SouqDesign(auth: FirebaseAuth, db: FirebaseFirestore) {
             save(mapOf("name" to name.trim(), "phone" to phone.trim(), "whatsapp" to whatsapp.trim(),
                 "landline" to landline.trim(), "about" to about.trim()))
         }
+        NewLookSettings { save(it) }
         Text("لون المتجر")
         Row(Modifier.horizontalScroll(rememberScrollState())) {
             listOf("أخضر" to "006B4F", "أسود" to "111111", "أزرق" to "0D47A1", "أحمر" to "B71C1C", "بنفسجي" to "4A148C")
@@ -740,14 +741,15 @@ private fun SouqDesign(auth: FirebaseAuth, db: FirebaseFirestore) {
         Big("🍽️ تغيير صورة المأكولات") { target = "food"; pick.launch("image/*") }
         DesignMenus(::save)
         Text("ترتيب وإظهار أقسام الرئيسية")
-        val labels = mapOf("ads" to "📢 الإعلانات", "offers" to "🔥 العروض", "banner" to "🖼️ البانر", "food" to "🍽️ المأكولات")
+        val labels = mapOf("ads" to "📢 الإعلانات", "offers" to "⚡ عروض اليوم", "banner" to "🖼️ البانر", "food" to "🍽️ المأكولات",
+            "cats" to "🗂️ الأقسام", "promos" to "🎁 كروت الخصم والتوصيل", "best" to "🔥 الأكثر مبيعاً")
         Config.order.forEachIndexed { i, key ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(labels[key] ?: key, Modifier.weight(1f))
                 TextButton({
                     val list = Config.order.toMutableList()
                     java.util.Collections.swap(list, i, i - 1)
-                    save(mapOf("order" to list))
+                    save(mapOf("order2" to list))
                 }, enabled = i > 0) { Text("▲") }
                 Switch(key !in Config.hidden, { show -> save(mapOf("hidden" to if (show) Config.hidden - key else Config.hidden + key)) })
             }
