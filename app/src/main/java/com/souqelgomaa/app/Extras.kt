@@ -1,95 +1,58 @@
-@file:Suppress("DEPRECATION", "MissingPermission")
 package com.souqelgomaa.app
 
-import android.Manifest
-import android.content.Context
-import android.content.Intent
-import android.location.Location
-import android.location.LocationListener
-import android.location.LocationManager
-import android.os.Bundle
-import android.os.Looper
-import android.speech.RecognizerIntent
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.geometry.*
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 
-private fun locate(c: Context, result: (String) -> Unit) {
-    val lm = c.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-    fun send(l: Location) = result("https://maps.google.com/?q=${l.latitude},${l.longitude}")
-    try {
-        val provider = lm.getProviders(true).let { p ->
-            if (LocationManager.NETWORK_PROVIDER in p) LocationManager.NETWORK_PROVIDER
-            else if (LocationManager.GPS_PROVIDER in p) LocationManager.GPS_PROVIDER else null
-        } ?: return c.toast("شغّل الموقع (GPS) وجرّب تاني")
-        val last = lm.getLastKnownLocation(provider)
-        if (last != null && System.currentTimeMillis() - last.time < 120000) return send(last)
-        c.toast("جاري تحديد موقعك...")
-        lm.requestSingleUpdate(provider, object : LocationListener {
-            override fun onLocationChanged(location: Location) { send(location) }
-            override fun onStatusChanged(p: String?, status: Int, extras: Bundle?) {}
-            override fun onProviderEnabled(provider: String) {}
-            override fun onProviderDisabled(provider: String) {}
-        }, Looper.getMainLooper())
-    } catch (e: SecurityException) {
-        c.toast("اسمح للتطبيق يستخدم الموقع")
-    }
-}
+var adminQ by mutableStateOf("")
 
+// بحث الإدارة: أول ما تدوس يظهر الكل بالأبجدي
 @Composable
-fun LocationButton(value: String, onValue: (String) -> Unit) {
-    val c = LocalContext.current
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
-        if (r.values.any { it }) locate(c, onValue) else c.toast("من غير إذن الموقع اكتب العنوان بإيدك")
-    }
-    OutlinedButton({ ask.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) },
-        Modifier.fillMaxWidth()) { Text(if (value.isEmpty()) "📍 تحديد موقعي" else "✅ تم تحديد الموقع") }
-}
-
-@Composable
-fun VoiceButton(onText: (String) -> Unit) {
-    val c = LocalContext.current
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let(onText)
-    }
-    IconButton({
-        try {
-            launcher.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-EG"))
-        } catch (e: Exception) {
-            c.toast("البحث الصوتي مش مدعوم على الموبايل ده")
+fun AdminSearch(names: List<String>, set: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Column(Modifier.padding(horizontal = 10.dp)) {
+        OutlinedTextField(adminQ, { adminQ = it; set(it); open = true }, Modifier.fillMaxWidth(), singleLine = true,
+            placeholder = { Text("ابحث أو اختار") }, leadingIcon = { Icon(Icons.Filled.Search, null) },
+            trailingIcon = { TextButton({ if (open) { open = false } else { adminQ = ""; set(""); open = true } }) { Text(if (open) "▲" else "▼") } })
+        if (open) Column(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
+            names.filter { it.isNotBlank() && matches(adminQ, it) }.distinct().sorted().forEach { n ->
+                Text(n, Modifier.fillMaxWidth().clickable { adminQ = n; set(n); open = false }.padding(12.dp))
+            }
         }
-    }) { Text("🎤") }
-}
-
-private fun answer(q: String): Pair<String, List<Product>> {
-    val found = Store.products.filter { p -> q.split(" ").any { it.length > 2 && p.name.contains(it, true) } }
-    return when {
-        "عرض" in q || "عروض" in q || "خصم" in q -> "دي العروض المتاحة:" to Store.products.filter { it.sale < it.price }
-        "رخيص" in q || "أرخص" in q || "ارخص" in q -> "أرخص المنتجات:" to Store.products.sortedBy { it.sale }.take(5)
-        "طلب" in q -> "تقدر تتابع طلباتك من «طلباتي» في الشريط اللي فوق." to emptyList()
-        "توصيل" in q || "شحن" in q -> "بنوصل للمنزل. حدد موقعك وانت بتأكد الطلب." to emptyList()
-        "خدمة" in q || "رقم" in q || "تواصل" in q -> "خدمة العملاء: 01008409868 أو 0553839105" to emptyList()
-        found.isNotEmpty() -> "لقيتلك:" to found.take(5)
-        else -> "اسألني عن منتج بالاسم، أو العروض، أو الأرخص، أو التوصيل." to emptyList()
     }
 }
 
 @Composable
-fun Assistant() {
-    var q by remember { mutableStateOf("") }
-    var reply by remember { mutableStateOf("أهلاً بيك 👋 أنا مساعد سوق الجمعة، تدور على إيه؟" to emptyList<Product>()) }
-    Text(reply.first, Modifier.padding(bottom = 8.dp))
-    reply.second.forEach { p ->
-        TextButton({ sheet = "product:${p.id}" }) { Text("${p.name} — ${p.sale} ج.م") }
-    }
-    OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), placeholder = { Text("اكتب أو اتكلم") },
-        trailingIcon = { VoiceButton { q = it; reply = answer(it) } })
-    Button({ if (q.isNotBlank()) reply = answer(q.trim()) }, Modifier.fillMaxWidth()) { Text("اسأل") }
+fun MicIcon() = Canvas(Modifier.size(22.dp)) {
+    val ink = Color(0xFF10233F)
+    val u = size.width / 24f
+    drawRoundRect(ink, Offset(9 * u, 2 * u), Size(6 * u, 12 * u), CornerRadius(3 * u))
+    drawArc(ink, 0f, 180f, false, Offset(5 * u, 5 * u), Size(14 * u, 12 * u), style = Stroke(2 * u))
+    drawLine(ink, Offset(12 * u, 17 * u), Offset(12 * u, 22 * u), 2 * u)
+}
+
+@Composable
+fun TruckIcon(tint: Color) = Canvas(Modifier.size(36.dp)) {
+    val u = size.width / 24f
+    drawRect(tint, Offset(1 * u, 5 * u), Size(14 * u, 11 * u))
+    drawRect(tint, Offset(16 * u, 9 * u), Size(7 * u, 7 * u))
+    listOf(6f, 18f).forEach { drawCircle(tint, 2.8f * u, Offset(it * u, 18 * u)) }
+}
+
+// بنر طولي بعرض الشاشة
+@Composable
+fun TallBanner(key: String, shop: () -> Unit) {
+    val image = Config.texts["${key}Image"].orEmpty()
+    if (image.isNotBlank()) AsyncImage(image, null, Modifier.fillMaxWidth().padding(8.dp).aspectRatio(0.75f)
+        .clickable { shop() }, contentScale = ContentScale.Crop)
 }
