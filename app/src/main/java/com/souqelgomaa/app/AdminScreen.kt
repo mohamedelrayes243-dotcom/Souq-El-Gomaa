@@ -254,7 +254,20 @@ fun AdminScreen() {
                 FilterChip(tab == i, { tab = i }, { Text(t) }, Modifier.padding(4.dp))
             }
         }
-        if (tab in listOf(1, 2, 3, 16, 17) && report == null) SouqSearch(q, "ابحث هنا") { q = it }
+        LaunchedEffect(tab) { adminQ = ""; q = "" }
+        val rest = liveDocs("adminRest") { db.collection("restaurants") }
+        val names = when (tab) {
+            2, 8 -> products.map { it.text("name") }
+            16 -> data["staff"].orEmpty().map { it.text("storeName").ifEmpty { it.text("name") } }
+            11 -> data["couriers"].orEmpty().map { it.text("name") }
+            7 -> Store.categories.map { it.name }
+            14 -> rest.map { it.text("name") }
+            9 -> liveDocs("adminAds") { db.collection("ads") }.map { it.text("title") }
+            6 -> requests.map { it.text("merchantName") }
+            else -> null
+        }
+        if (tab in listOf(1, 3, 17)) SouqSearch(q, "ابحث هنا") { q = it }
+        else if (names != null && report == null) AdminSearch(names) { q = it }
         if (tab == 10) Box(Modifier.weight(1f)) { SouqDesign(auth, db) }
         else if (tab == 12) Box(Modifier.weight(1f)) { ManagerChats(db) }
         else if (tab == 18) Box(Modifier.weight(1f)) { SupportAdmin() }
@@ -340,7 +353,7 @@ fun AdminScreen() {
                     }
                 }
                 }
-                2 -> items(products.filter { matches(q, it.text("name"), it.text("categoryName")) }, key = { it.id }) { p ->
+                2 -> items(products.filter { matches(q, it.text("name"), it.text("categoryName")) }.sortedBy { it.text("name") }, key = { it.id }) { p ->
                     var open by remember { mutableStateOf(false) }
                     var confirm by remember { mutableStateOf(false) }
                     val keys = listOf("name" to "الاسم", "price" to "السعر", "stock" to "الكمية المتوفرة",
@@ -422,23 +435,23 @@ fun AdminScreen() {
                     }
                 }
                 5 -> item { AddProduct(auth, db) }
-                6 -> items(requests, key = { it.id }) { r ->
+                6 -> items(requests.filter { matches(adminQ, it.text("merchantName")) }, key = { it.id }) { r ->
                     if (r.text("type") == "homeoffer") HomeOfferRequest(r, auth, db) else Request(r, auth, db) }
                 15 -> item { AccountingAdmin(db) }
                 7 -> item { SouqCategories(auth, db) }
                 14 -> item { Column { RestaurantOwners(db); AdminRestaurants(auth, db) } }
-                8 -> item { ManagerDiscounts(products) }
+                8 -> item { ManagerDiscounts(products.filter { matches(adminQ, it.text("name")) }.sortedBy { it.text("name") }) }
                 9 -> item { ManagerAds(auth, db) }
                 11 -> item {
                     CreateCourier()
-                    CourierTable(data["couriers"].orEmpty(), orders, ::fail)
+                    CourierTable(data["couriers"].orEmpty().filter { matches(adminQ, it.text("name")) }.sortedBy { it.text("name") }, orders, ::fail)
                     CourierAreas(data["couriers"].orEmpty())
                 }
                 16 -> item {
                     val shop = data["staff"].orEmpty().find { it.id == report }
                     if (shop != null) StoreReport(shop, db) { report = null }
                     else Column {
-                        MerchantTable(data["staff"].orEmpty(), products, orders, q, ::fail) { report = it }
+                        MerchantTable(data["staff"].orEmpty().sortedBy { it.text("storeName").ifEmpty { it.text("name") } }, products, orders, q, ::fail) { report = it }
                         CreateMerchant()
                     }
                 }
@@ -643,7 +656,7 @@ private fun SouqCategories(auth: FirebaseAuth, db: FirebaseFirestore) {
                     .addOnFailureListener { c.toast("تعذر الحفظ: ${it.message}") }
             }
         }
-        list.sortedBy { it.num("order") }.forEach { d ->
+        list.filter { matches(adminQ, it.getString("name").orEmpty()) }.sortedBy { it.num("order") }.forEach { d ->
           key(d.id) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(8.dp)) {
@@ -773,6 +786,13 @@ private fun SouqDesign(auth: FirebaseAuth, db: FirebaseFirestore) {
             Toggle2("heroText", "الكلام فوق الصور"); Toggle2("heroButton", "إظهار الزرار")
         }
         Group("🖼️ البنر السفلي") { Pictures("slides2", Config.slides2) }
+        Group("📐 البنرات الطولية") {
+            (1..3).forEach { n -> Toggle2("tall$n", "البنر الطولي $n"); OnePicture("tall${n}Image", "صورة البنر الطولي $n") }
+        }
+        Group("🔍 حجم العناصر") {
+            Row { listOf("صغير" to "0.8", "متوسط" to "0.88", "كبير" to "1.0").forEach { (label, v) ->
+                FilterChip((Config.texts["scale"] ?: "0.88") == v, { save(mapOf("texts" to mapOf("scale" to v))) }, { Text(label) }, Modifier.padding(3.dp)) } }
+        }
         Group("🎁 كروت الخصم والشحن") {
             listOf("promo1" to "الكارت اليمين", "promo2" to "الكارت الشمال").forEach { (key, label) ->
                 Toggle2("${key}card", label); Words(key, "كلام $label"); Words("${key}Button", "زرار $label")
@@ -785,7 +805,7 @@ private fun SouqDesign(auth: FirebaseAuth, db: FirebaseFirestore) {
             OnePicture("foodImage", "صورة المأكولات")
         }
         Group("📱 القائمة السفلية") {
-            listOf("home" to "الرئيسية", "food" to "المطاعم", "favs" to "المفضلة", "cart" to "السلة", "settings" to "حسابي").forEach { (r, t) ->
+            listOf("home" to "الرئيسية", "food" to "المطاعم", "all" to "المنتجات", "favs" to "المفضلة", "cart" to "السلة", "settings" to "حسابي").forEach { (r, t) ->
                 Words("tab:$r", "اسم $t"); Words("icon:tab:$r", "أيقونة $t (إيموجي)")
                 if (r != "settings") Toggle2("tab:$r", "إظهار $t")
             }
@@ -793,7 +813,8 @@ private fun SouqDesign(auth: FirebaseAuth, db: FirebaseFirestore) {
         Group("👁️ إظهار وإخفاء") { Toggle2("search", "البحث"); Toggle2("ai", "المساعد الذكي"); Toggle2("chat", "زر المحادثة") }
         Group("↕️ أقسام الرئيسية وترتيبها") {
             val labels = mapOf("ads" to "الإعلانات", "offers" to "عروض اليوم", "banner" to "البنر العلوي", "food" to "المأكولات",
-                "cats" to "الأقسام", "promos" to "كروت الخصم والشحن", "best" to "الأكثر مبيعاً", "new" to "وصل حديثاً", "banner2" to "البنر السفلي")
+                "cats" to "الأقسام", "promos" to "كروت الخصم والشحن", "best" to "الأكثر مبيعاً", "new" to "وصل حديثاً", "banner2" to "البنر السفلي",
+                "tall1" to "بنر طولي 1", "tall2" to "بنر طولي 2", "tall3" to "بنر طولي 3")
             Config.order.forEachIndexed { i, key ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(labels[key] ?: key, Modifier.weight(1f))
