@@ -104,7 +104,7 @@ fun CreateCourier() {
     }
 }
 
-private fun photoData(c: Context, uri: Uri): String {
+internal fun photoData(c: Context, uri: Uri): String {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     c.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
     var sample = 1
