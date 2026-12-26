@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.google.firebase.firestore.DocumentSnapshot
 
-private val SECTIONS = listOf("banner", "cats", "offers", "promos", "new", "best", "ads", "offersbanner", "food", "banner2", "tall1", "tall2", "tall3")
+private val SECTIONS = listOf("banner", "cats", "offers", "promos", "new", "best", "ads", "offersbanner", "food", "banner2", "tall1", "tall2", "tall3", "products")
 
 // إعدادات المتجر: بتتغير من لوحة المدير وتظهر فورًا من غير تحديث التطبيق
 object Config {
@@ -82,9 +82,9 @@ fun SouqSections(open: (String) -> Unit, go: (String) -> Unit) {
                 "tall1" -> TallBanners(go)
                 "best" -> if (!Config.shows("new")) NewAndBest(open, go) else Unit
                 "food" -> Food { go("food") }
+                "products" -> HomeProducts(open)
             }
         }
-        ProductsBanner()
     }
 }
 
@@ -150,3 +150,16 @@ private fun HomeOffers(open: (String) -> Unit) {
 @Composable
 fun Stars(n: Int) = Text(if (n <= 0) "☆☆☆☆☆" else "★".repeat(n.coerceAtMost(5)) + "☆".repeat(5 - n.coerceAtMost(5)),
     color = Gold, fontSize = 14.sp)
+// منتجات الرئيسية، والمدير يقدر يطلعها فوق أو ينزلها تحت
+@Composable
+private fun HomeProducts(open: (String) -> Unit) {
+    val list = byDemand(Store.products.filter(::inStore), popularity())
+    ProductsBanner()
+    list.chunked(3).forEach { row ->
+        androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly) {
+            row.forEach { DealCard(it, open) }
+            repeat(3 - row.size) { androidx.compose.foundation.layout.Spacer(Modifier.width(108.dp)) }
+        }
+    }
+}
