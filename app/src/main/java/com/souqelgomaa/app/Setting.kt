@@ -58,7 +58,7 @@ fun ThemeButton() {
 @Composable
 fun Splash(progress: Float) {
     Box(Modifier.fillMaxSize().background(Color(0xFF0B5D3B)), Alignment.BottomCenter) {
-        AsyncImage("file:///android_asset/splash.jpg", Config.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        AsyncImage(Images.splash, Config.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         BoxWithConstraints(Modifier.navigationBarsPadding().padding(32.dp).fillMaxWidth()) {
             val move = (maxWidth - 36.dp) * progress
             Column {
@@ -130,10 +130,8 @@ fun SouqSettingsPage(go: (String) -> Unit) {
         onDispose { auth.removeAuthStateListener(l) }
     }
     var about by remember { mutableStateOf(false) }
-    var password by remember { mutableStateOf(false) }
     if (about) AlertDialog(onDismissRequest = { about = false }, title = { Text("عن المتجر") },
         text = { Text(Config.about) }, confirmButton = { TextButton({ about = false }) { Text("إغلاق") } })
-    if (password) PasswordDialog { password = false }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -148,7 +146,7 @@ fun SouqSettingsPage(go: (String) -> Unit) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box2("✉️", "الرسائل", newCount("messages")) { go("messages") }
-            Box2("🔒", "كلمة السر") { if (user == null) go("me") else password = true }
+            Box2("🔒", "كلمة السر") { if (user == null) go("me") else go("password") }
         }
         Section {
             Text("التفضيلات", fontWeight = FontWeight.Bold)
@@ -207,20 +205,22 @@ private fun Profile() {
 }
 
 @Composable
-private fun PasswordDialog(close: () -> Unit) {
+fun PasswordPage() {
     val c = LocalContext.current
     var old by remember { mutableStateOf("") }
     var new by remember { mutableStateOf("") }
-    AlertDialog(onDismissRequest = close, title = { Text("تغيير كلمة المرور") },
-        text = { Column { Secret(old, "كلمة المرور الحالية") { old = it }; Secret(new, "كلمة المرور الجديدة") { new = it } } },
-        dismissButton = { TextButton(close) { Text("إلغاء") } },
-        confirmButton = { TextButton({
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("🔒 تغيير كلمة المرور", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Secret(old, "كلمة المرور الحالية") { old = it }
+        Secret(new, "كلمة المرور الجديدة") { new = it }
+        Button({
             val user = auth.currentUser
             val email = user?.email
             if (user == null || email == null || old.isEmpty() || new.length < 6) c.toast("اكتب الحالية، والجديدة 6 على الأقل")
             else user.reauthenticate(EmailAuthProvider.getCredential(email, old)).addOnSuccessListener {
-                user.updatePassword(new).addOnSuccessListener { c.toast("اتغيرت كلمة المرور"); close() }
+                user.updatePassword(new).addOnSuccessListener { c.toast("اتغيرت كلمة المرور") }
                     .addOnFailureListener { c.toast("تعذر التغيير") }
             }.addOnFailureListener { c.toast("كلمة المرور الحالية غلط (حسابات جوجل بتغيّرها من جوجل)") }
-        }) { Text("حفظ") } })
+        }, Modifier.fillMaxWidth()) { Text("حفظ") }
+    }
 }
