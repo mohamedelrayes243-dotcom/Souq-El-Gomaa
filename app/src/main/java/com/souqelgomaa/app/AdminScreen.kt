@@ -248,10 +248,23 @@ fun AdminScreen() {
     }
     fun found(o: DocumentSnapshot) = matches(q, o.text("code"), o.text("name"), o.text("phone"), o.text("city"), o.text("address"))
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.horizontalScroll(rememberScrollState())) {
-            listOf("الرئيسية", "الطلبات", "المنتجات", "العملاء", "الإشعارات", "إضافة منتج", "طلبات التجار",
-                "الأقسام", "الخصومات", "الإعلانات", "التصميم", "🛵 المناديب", "الشات", "الأكثر مبيعًا", "المطاعم", "الحسابات", "🏪 التجار", "🗄️ الأوردرات القديمة", "🎧 خدمة العملاء", "⭐ التقييمات", "🛒 السوبر ماركت").forEachIndexed { i, t ->
-                FilterChip(tab == i, { tab = i }, { Text(t) }, Modifier.padding(4.dp))
+        var menu by remember { mutableStateOf(true) }
+        val tabs = listOf("الرئيسية", "الطلبات", "المنتجات", "العملاء", "الإشعارات", "إضافة منتج", "طلبات التجار",
+                "الأقسام", "الخصومات", "الإعلانات", "التصميم", "🛵 المناديب", "الشات", "الأكثر مبيعًا", "المطاعم", "الحسابات", "🏪 التجار", "🗄️ الأوردرات القديمة", "🎧 خدمة العملاء", "⭐ التقييمات", "🛒 السوبر ماركت")
+        TextButton({ menu = !menu }) { Text((if (menu) "▲ " else "▼ ") + "أقسام لوحة التحكم — ${tabs.getOrElse(tab) { "" }}") }
+        if (menu) Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState()).padding(horizontal = 6.dp)) {
+            tabs.withIndex().chunked(3).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    row.forEach { (i, t) ->
+                        Card(Modifier.weight(1f).padding(vertical = 3.dp).clickable { tab = i; menu = false },
+                            colors = androidx.compose.material3.CardDefaults.cardColors(containerColor =
+                                if (tab == i) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer)) {
+                            Text(t, Modifier.fillMaxWidth().padding(vertical = 14.dp, horizontal = 4.dp), fontSize = 12.sp, maxLines = 2,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        }
+                    }
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
             }
         }
         LaunchedEffect(tab) { adminQ = ""; q = "" }
@@ -808,6 +821,7 @@ private fun SouqDesign(auth: FirebaseAuth, db: FirebaseFirestore) {
                 }
             }
         }
+        Group("🛒 صفحة السوبر ماركت") { Words("marketBanner", "جملة العرض تحت المتاجر (مثلاً: توصيل مجاني على أول طلب)") }
         Group("🟦 مربعات المطاعم والأقسام") {
             Words("tileLabel:food", "كلمة مربع المطاعم"); Words("tileLabel:market", "كلمة مربع السوبر ماركت"); Words("tileLabel:cats", "كلمة مربع الأقسام")
             Text("لون خلفية الكلمة")
@@ -852,7 +866,7 @@ private fun SouqDesign(auth: FirebaseAuth, db: FirebaseFirestore) {
         Group("↕️ أقسام الرئيسية وترتيبها") {
             val labels = mapOf("ads" to "الإعلانات", "offers" to "عروض اليوم", "banner" to "البنر العلوي", "food" to "المأكولات",
                 "cats" to "الأقسام", "promos" to "كروت الخصم والشحن", "best" to "الأكثر مبيعاً", "new" to "وصل حديثاً", "banner2" to "البنر السفلي",
-                "tall1" to "بنر طولي 1", "tall2" to "بنر طولي 2", "tall3" to "بنر طولي 3", "offersbanner" to "بنر عروض اليوم")
+                "tall1" to "بنر طولي 1", "tall2" to "بنر طولي 2", "tall3" to "بنر طولي 3", "products" to "المنتجات", "offersbanner" to "بنر عروض اليوم")
             Config.order.forEachIndexed { i, key ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(labels[key] ?: key, Modifier.weight(1f))
