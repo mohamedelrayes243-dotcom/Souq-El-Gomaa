@@ -250,7 +250,7 @@ fun AdminScreen() {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.horizontalScroll(rememberScrollState())) {
             listOf("الرئيسية", "الطلبات", "المنتجات", "العملاء", "الإشعارات", "إضافة منتج", "طلبات التجار",
-                "الأقسام", "الخصومات", "الإعلانات", "التصميم", "🛵 المناديب", "الشات", "الأكثر مبيعًا", "المطاعم", "الحسابات", "🏪 التجار", "🗄️ الأوردرات القديمة", "🎧 خدمة العملاء", "⭐ التقييمات").forEachIndexed { i, t ->
+                "الأقسام", "الخصومات", "الإعلانات", "التصميم", "🛵 المناديب", "الشات", "الأكثر مبيعًا", "المطاعم", "الحسابات", "🏪 التجار", "🗄️ الأوردرات القديمة", "🎧 خدمة العملاء", "⭐ التقييمات", "🛒 السوبر ماركت").forEachIndexed { i, t ->
                 FilterChip(tab == i, { tab = i }, { Text(t) }, Modifier.padding(4.dp))
             }
         }
@@ -440,6 +440,7 @@ fun AdminScreen() {
                 15 -> item { AccountingAdmin(db) }
                 7 -> item { SouqCategories(auth, db) }
                 14 -> item { Column { RestaurantOwners(db); AdminRestaurants(auth, db) } }
+                20 -> item { AdminRestaurants(auth, db, true) }
                 8 -> item { ManagerDiscounts(products.filter { matches(adminQ, it.text("name")) }.sortedBy { it.text("name") }) }
                 9 -> item { ManagerAds(auth, db) }
                 11 -> item {
@@ -695,6 +696,7 @@ private fun SouqDesign(auth: FirebaseAuth, db: FirebaseFirestore) {
     val c = LocalContext.current
     val scope = rememberCoroutineScope()
     val doc = db.collection("settings").document("store")
+    var slideHours by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var target by remember { mutableStateOf("logo") }
     fun save(values: Map<String, Any>) {
@@ -713,7 +715,8 @@ private fun SouqDesign(auth: FirebaseAuth, db: FirebaseFirestore) {
                         }
                         save(when (target) {
                             "logo" -> mapOf("logo" to url)
-                            "slides" -> mapOf("slides" to Config.slides + url)
+                            "slides" -> mapOf("slides" to Config.slides + url, "texts" to mapOf("end|$url" to
+                                (slideHours.toDoubleOrNull()?.let { (System.currentTimeMillis() + it * 3600000).toLong().toString() } ?: "")))
                             "slides2" -> mapOf("slides2" to Config.slides2 + url)
                             else -> mapOf("texts" to mapOf(target to url))
                         })
@@ -782,8 +785,7 @@ private fun SouqDesign(auth: FirebaseAuth, db: FirebaseFirestore) {
         }
         Group("🖼️ البنر العلوي") {
             Pictures("slides", Config.slides)
-            Words("heroTitle", "العنوان"); Words("heroSub", "السطر التاني"); Words("bannerButton", "زرار تسوق الآن")
-            Toggle2("heroText", "الكلام فوق الصور"); Toggle2("heroButton", "إظهار الزرار")
+            Field(slideHours, "مدة الصورة الجديدة بالساعات (فاضي = دايمًا)") { slideHours = it }
         }
         Group("🖼️ البنر السفلي") { Pictures("slides2", Config.slides2) }
         Group("📢 الإعلانات المدفوعة") { Words("hourPrice", "سعر ساعة الإعلان بالجنيه"); Toggle2("tiles", "مربعين الإعلانات") }
@@ -807,12 +809,23 @@ private fun SouqDesign(auth: FirebaseAuth, db: FirebaseFirestore) {
             }
         }
         Group("🟦 مربعات المطاعم والأقسام") {
-            (listOf("ad_food" to "المربع الكبير: المطاعم", "ad_cats" to "المربع الكبير: الأقسام", "all" to "كل الأقسام",
+            Words("tileLabel:food", "كلمة مربع المطاعم"); Words("tileLabel:market", "كلمة مربع السوبر ماركت"); Words("tileLabel:cats", "كلمة مربع الأقسام")
+            Text("لون خلفية الكلمة")
+            Row { listOf("أخضر" to "", "أسود" to "111111", "أحمر" to "B71C1C", "أزرق" to "0D47A1").forEach { (l, v) ->
+                FilterChip(Config.texts["tileColor"].orEmpty() == v, { save(mapOf("texts" to mapOf("tileColor" to v))) }, { Text(l) }, Modifier.padding(2.dp)) } }
+            (listOf("ad_food" to "المربع الكبير: المطاعم", "ad_market" to "المربع الكبير: السوبر ماركت", "ad_cats" to "المربع الكبير: الأقسام", "all" to "كل الأقسام",
                 "food" to "المطاعم", "orders" to "طلباتي") + Store.categories.filter { it.parent.isEmpty() }.map { it.id to it.name })
                 .forEach { (key, label) -> Toggle2("tile:$key", label); OnePicture("tileImage:$key", "صورة $label") }
         }
         Group("📐 البنرات الطولية") {
-            (1..3).forEach { n -> Toggle2("tall$n", "البنر الطولي $n"); OnePicture("tall${n}Image", "صورة البنر الطولي $n") }
+            (1..6).forEach { n ->
+                Toggle2("tall$n", "البنر الطولي $n"); OnePicture("tall${n}Image", "صورة البنر الطولي $n")
+                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    listOf("all" to "المنتجات", "list/offers" to "العروض", "food" to "المطاعم", "market" to "السوبر ماركت", "cats" to "الأقسام").forEach { (v, l) ->
+                        FilterChip((Config.texts["tall${n}Link"] ?: "all") == v, { save(mapOf("texts" to mapOf("tall${n}Link" to v))) }, { Text(l) }, Modifier.padding(2.dp))
+                    }
+                }
+            }
         }
         Group("🔍 حجم العناصر") {
             Row { listOf("صغير" to "0.8", "متوسط" to "0.88", "كبير" to "1.0").forEach { (label, v) ->
