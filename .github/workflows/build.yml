@@ -16,7 +16,7 @@ jobs:
           OUT=app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
           if [ -n "$ICON" ]; then convert "$ICON[0]" -resize 512x512 -background white -gravity center -extent 512x512 $OUT; else convert -size 512x512 xc:'#006B4F' $OUT; fi
           cp $OUT app/src/main/assets/logo.png
-          for k in food back; do f=$(pick "*/$k*" | head -n 1); [ -n "$f" ] && convert "$f[0]" -resize '1280x1280>' app/src/main/assets/$k.jpg || echo "::warning::$k image not found"; done
+          for k in food back baack; do f=$(pick "*/$k*" | head -n 1); [ -n "$f" ] && convert "$f[0]" -resize '1280x1280>' app/src/main/assets/$k.jpg || echo "::warning::$k image not found"; done
           n=1; pick '*prod*' | head -n 4 | while read -r f; do convert "$f[0]" -resize '1280x1280>' app/src/main/assets/slides/prod$n.jpg; n=$((n+1)); done
           echo "ICON=$ICON"; ls app/src/main/assets/slides
           sed -i 's/<application /<application android:icon="@mipmap\/ic_launcher" /' app/src/main/AndroidManifest.xml
