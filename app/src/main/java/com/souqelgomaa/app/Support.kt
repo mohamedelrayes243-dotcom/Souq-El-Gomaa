@@ -328,18 +328,6 @@ private fun SupportWindow(close: () -> Unit) {
                     Text("🎧 خدمة العملاء", Modifier.weight(1f), color = Color.White, fontSize = 18.sp)
                     TextButton(close) { Text("✕", color = Color.White, fontSize = 18.sp) }
                 }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(Triple("📞 موبايل", Config.phone, "tel:${Config.phone}"),
-                        Triple("🟢 واتساب", Config.whatsapp, "https://wa.me/2${Config.whatsapp}"),
-                        Triple("☎️ أرضي", Config.landline, "tel:${Config.landline}"))
-                        .filter { it.second.isNotBlank() }.forEach { (label, number, link) ->
-                            OutlinedButton({ c.view(link) }, Modifier.weight(1f).padding(top = 6.dp), contentPadding = PaddingValues(4.dp)) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(label, fontSize = 11.sp); Text(number, fontSize = 10.sp, maxLines = 1)
-                                }
-                            }
-                        }
-                }
                 HorizontalDivider(Modifier.padding(top = 6.dp))
                 if (user == null) Text("سجّل دخول من «حسابي» عشان تبدأ الشات", Modifier.padding(20.dp))
                 else SupportThread(user.uid, user.displayName.orEmpty().ifBlank { user.email?.substringBefore("@") ?: "عميل" },
