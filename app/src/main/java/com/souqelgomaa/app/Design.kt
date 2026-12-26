@@ -72,7 +72,7 @@ fun SouqSections(open: (String) -> Unit, go: (String) -> Unit) {
             when (key) {
                 "ads" -> HomeAds(open)
                 "offers" -> TodayOffers(open, go)
-                "banner" -> HeroBanner { go("all") }
+                "banner" -> HeroBanner(go)
                 "cats" -> CategoryTiles(go)
                 "promos" -> PromoCards(go)
                 "new" -> NewAndBest(open, go)
@@ -82,7 +82,7 @@ fun SouqSections(open: (String) -> Unit, go: (String) -> Unit) {
                 "tall1" -> TallBanners(go)
                 "best" -> if (!Config.shows("new")) NewAndBest(open, go) else Unit
                 "food" -> Food { go("food") }
-                "products" -> HomeProducts(open)
+                "products" -> HomeProducts(open, go)
             }
         }
     }
@@ -152,9 +152,9 @@ fun Stars(n: Int) = Text(if (n <= 0) "☆☆☆☆☆" else "★".repeat(n.coerc
     color = Gold, fontSize = 14.sp)
 // منتجات الرئيسية، والمدير يقدر يطلعها فوق أو ينزلها تحت
 @Composable
-private fun HomeProducts(open: (String) -> Unit) {
+private fun HomeProducts(open: (String) -> Unit, go: (String) -> Unit) {
     val list = byDemand(Store.products.filter(::inStore), popularity())
-    ProductsBanner()
+    SectionTitle(Config.t("products", "المنتجات")) { go("all") }
     list.chunked(3).forEach { row ->
         androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().padding(vertical = 4.dp),
             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly) {
