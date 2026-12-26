@@ -705,6 +705,7 @@ private fun SouqDesign(auth: FirebaseAuth, db: FirebaseFirestore) {
                         save(when (target) {
                             "logo" -> mapOf("logo" to url)
                             "food" -> mapOf("texts" to mapOf("foodImage" to url))
+                            "promo1Image", "promo2Image" -> mapOf("texts" to mapOf(target to url))
                             else -> mapOf("slides" to Config.slides + url)
                         })
                     } catch (e: Exception) { c.toast(e.message ?: "تعذر رفع الصورة") }
@@ -739,10 +740,14 @@ private fun SouqDesign(auth: FirebaseAuth, db: FirebaseFirestore) {
             TextButton({ save(mapOf("slides" to Config.slides - url)) }) { Text("حذف الصورة") }
         }
         Big("🍽️ تغيير صورة المأكولات") { target = "food"; pick.launch("image/*") }
+        listOf("promo1Image" to "الكارت اليمين", "promo2Image" to "الكارت الشمال").forEach { (key, label) ->
+            Big("🖼️ صورة $label") { target = key; pick.launch("image/*") }
+            TextButton({ save(mapOf("texts" to mapOf(key to ""))) }) { Text("حذف صورة $label") }
+        }
         DesignMenus(::save)
         Text("ترتيب وإظهار أقسام الرئيسية")
         val labels = mapOf("ads" to "📢 الإعلانات", "offers" to "⚡ عروض اليوم", "banner" to "🖼️ البانر", "food" to "🍽️ المأكولات",
-            "cats" to "🗂️ الأقسام", "promos" to "🎁 كروت الخصم والتوصيل", "best" to "🔥 الأكثر مبيعاً")
+            "cats" to "🗂️ الأقسام", "promos" to "🎁 كروت الخصم والتوصيل", "best" to "🔥 الأكثر مبيعاً", "new" to "⭐ وصل حديثاً")
         Config.order.forEachIndexed { i, key ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(labels[key] ?: key, Modifier.weight(1f))
