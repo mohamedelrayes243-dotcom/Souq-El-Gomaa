@@ -39,7 +39,7 @@ private fun foodData(name: String, price: Double, restaurant: String, restaurant
 
 @Composable
 fun RestaurantsScreen(open: (String) -> Unit) {
-    val all = liveDocs("restaurants") { db.collection("restaurants").whereEqualTo("active", true) }
+    val all = liveDocs("restaurants") { db.collection("restaurants").whereEqualTo("active", true) }.filter { it.text("type") != "market" }
     var chosen by remember { mutableStateOf("") }
     val current = all.find { it.id == chosen } ?: all.firstOrNull()
     if (current == null) { Text("لسه مفيش مطاعم", Modifier.padding(24.dp)); return }
@@ -55,23 +55,24 @@ fun RestaurantsScreen(open: (String) -> Unit) {
 }
 
 @Composable
-fun AdminRestaurants(auth: FirebaseAuth, db: FirebaseFirestore) {
+fun AdminRestaurants(auth: FirebaseAuth, db: FirebaseFirestore, market: Boolean = false) {
+    val kind = if (market) "السوبر ماركت" else "المطعم"
     val c = LocalContext.current
     val scope = rememberCoroutineScope()
-    val all = liveDocs("adminRestaurants") { db.collection("restaurants") }
+    val all = liveDocs("adminRestaurants") { db.collection("restaurants") }.filter { (it.text("type") == "market") == market }
     var chosen by remember { mutableStateOf("") }
     var newName by remember { mutableStateOf("") }
     var newAddress by remember { mutableStateOf("") }
     fun fail(e: Exception) = c.toast("تعذر: ${e.message}")
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Field(newName, "اسم مطعم جديد") { newName = it }
+        Field(newName, "اسم $kind الجديد") { newName = it }
         Field(newAddress, "العنوان") { newAddress = it }
-        Big("➕ إضافة المطعم") {
+        Big("➕ إضافة $kind") {
             if (newName.isNotBlank()) db.collection("restaurants").add(mapOf("name" to newName.trim(),
-                "address" to newAddress.trim(), "active" to true))
+                "address" to newAddress.trim(), "active" to true, "type" to if (market) "market" else "food"))
                 .addOnSuccessListener { chosen = it.id; newName = ""; newAddress = "" }.addOnFailureListener(::fail)
         }
-        if (all.isEmpty()) Big("إضافة 10 مطاعم تجريبية") {
+        if (!market && all.isEmpty()) Big("إضافة 10 مطاعم تجريبية") {
             val batch = db.batch()
             DEMO.entries.forEachIndexed { i, (name, items) ->
                 val r = db.collection("restaurants").document("demo$i")
@@ -81,6 +82,17 @@ fun AdminRestaurants(auth: FirebaseAuth, db: FirebaseFirestore) {
                 }
             }
             batch.commit().addOnSuccessListener { c.toast("اتضافوا") }.addOnFailureListener(::fail)
+        }
+        if (market && all.isEmpty()) Big("إضافة سوبر ماركت تجريبي") {
+            val r = db.collection("restaurants").document("market_demo")
+            val batch = db.batch()
+            batch.set(r, mapOf("name" to "ماركت الجمعة", "address" to "الشرقية", "active" to true, "type" to "market"))
+            listOf("سكر 1ك" to 35, "لبن 1ل" to 40, "مياه معدنية" to 8, "طماطم 1ك" to 15, "فراخ مجمدة" to 110, "مسحوق غسيل" to 90)
+                .zip(listOf("بقالة", "ألبان وجبن", "مشروبات", "خضار وفاكهة", "مجمدات", "منظفات")).forEachIndexed { i, (item, part) ->
+                    batch.set(db.collection("products").document("market_demo_$i"),
+                        foodData(item.first, item.second.toDouble(), r.id, "ماركت الجمعة") + ("section" to part))
+                }
+            batch.commit().addOnSuccessListener { c.toast("اتضاف") }.addOnFailureListener(::fail)
         }
         Row(Modifier.horizontalScroll(rememberScrollState())) {
             all.filter { matches(adminQ, it.text("name")) }.sortedBy { it.text("name") }.forEach { r -> FilterChip(chosen == r.id, { chosen = r.id }, { Text(r.text("name")) }, Modifier.padding(3.dp)) }
@@ -100,10 +112,13 @@ private fun RestaurantEditor(r: DocumentSnapshot, auth: FirebaseAuth, db: Fireba
     var price by remember { mutableStateOf("") }
     var image by remember { mutableStateOf<android.net.Uri?>(null) }
     var busy by remember { mutableStateOf(false) }
+    val market = r.text("type") == "market"
+    var section by remember { mutableStateOf(MARKET_SECTIONS.first()) }
+    var logo by remember { mutableStateOf(false) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { image = it }
     fun fail(e: Exception) { busy = false; c.toast("تعذر: ${e.message}") }
     fun save(url: String, value: Double) {
-        db.collection("products").add(foodData(food.trim(), value, r.id, name, url))
+        db.collection("products").add(foodData(food.trim(), value, r.id, name, url) + if (market) mapOf("section" to section) else emptyMap())
             .addOnSuccessListener { food = ""; price = ""; image = null; busy = false; c.toast("اتضاف") }
             .addOnFailureListener(::fail)
     }
@@ -111,8 +126,29 @@ private fun RestaurantEditor(r: DocumentSnapshot, auth: FirebaseAuth, db: Fireba
         Field(name, "اسم المطعم") { name = it }
         Field(address, "العنوان") { address = it }
         Big("حفظ بيانات المطعم") { r.reference.update("name", name.trim(), "address", address.trim()).addOnFailureListener(::fail) }
+        val cover = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+            if (uri != null) auth.currentUser!!.getIdToken(false).addOnSuccessListener { t ->
+                logo = true
+                scope.launch {
+                    try {
+                        val url = withContext(Dispatchers.IO) {
+                            upload(c.contentResolver.openInputStream(uri)!!.use { it.readBytes() }, c.contentResolver.getType(uri) ?: "image/jpeg", t.token!!)
+                        }
+                        r.reference.update("image", url)
+                    } catch (e: Exception) { fail(e) }
+                    logo = false
+                }
+            }
+        }
+        if (market) {
+            Big(if (logo) "جاري الرفع..." else "🖼️ صورة السوبر ماركت") { cover.launch("image/*") }
+            ConfirmButton("🗑️ مسح السوبر ماركت", "تمسح $name؟") { r.reference.delete().addOnFailureListener(::fail) }
+        }
         HorizontalDivider()
-        Field(food, "اسم الأكلة") { food = it }
+        if (market) Row(Modifier.horizontalScroll(rememberScrollState())) {
+            MARKET_SECTIONS.forEach { s -> FilterChip(section == s, { section = s }, { Text(s) }, Modifier.padding(3.dp)) }
+        }
+        Field(food, "اسم المنتج") { food = it }
         Field(price, "السعر") { price = it }
         Big(if (image == null) "📷 صورة من الموبايل" else "✅ تم اختيار الصورة") { pick.launch("image/*") }
         Big(if (busy) "جاري الحفظ..." else "➕ إضافة المنتج") {
