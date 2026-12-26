@@ -89,11 +89,3 @@ fun AdTiles(open: (String) -> Unit, go: (String) -> Unit) {
         }
     }
 }
-
-@Composable
-fun ProductsBanner() = Column(Modifier.fillMaxWidth().padding(8.dp).clip(RoundedCornerShape(20.dp)).background(Green).padding(18.dp),
-    horizontalAlignment = Alignment.CenterHorizontally) {
-    Text("سوق الجمعة", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-    Text("أفضل الخصومات", Modifier.padding(top = 6.dp).clip(RoundedCornerShape(50)).background(Sun).padding(horizontal = 16.dp, vertical = 4.dp),
-        color = Color(0xFF0B3D2E), fontSize = 15.sp, fontWeight = FontWeight.Bold)
-}
