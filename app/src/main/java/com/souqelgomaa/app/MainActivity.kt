@@ -414,7 +414,7 @@ fun Home(open: (String) -> Unit, go: (String) -> Unit) {
     val c = LocalContext.current
     ProductList(Store.products.filter(::inStore).filter { p -> productMatches(headerQuery, p) ||
             Store.categories.any { it.id == p.category && headerQuery.isNotBlank() && it.name.contains(headerQuery.trim()) } },
-        open, header = { if (headerQuery.isBlank()) SouqSections(open, go) }, search = false) {
+        open, header = { if (headerQuery.isBlank()) SouqSections(open, go) }, search = false, compact = true) {
             var about by remember { mutableStateOf(false) }
             if (about) AlertDialog(onDismissRequest = { about = false }, title = { Text("عن المتجر") },
                 text = { Text(Config.about) },
@@ -481,12 +481,14 @@ fun Inbox(collection: String, openPanel: (() -> Unit)? = null) {
 }
 
 @Composable
-fun Grid(list: List<Product>, open: (String) -> Unit, header: (@Composable () -> Unit)? = null, footer: (@Composable () -> Unit)? = null) {
+fun Grid(list: List<Product>, open: (String) -> Unit, header: (@Composable () -> Unit)? = null, footer: (@Composable () -> Unit)? = null,
+         compact: Boolean = false) {
     if (list.isEmpty() && footer == null) Box(Modifier.fillMaxSize(), Alignment.Center) { Text("مفيش منتجات هنا") }
-    else LazyVerticalGrid(GridCells.Adaptive(160.dp), contentPadding = PaddingValues(6.dp)) {
+    else LazyVerticalGrid(GridCells.Adaptive(if (compact) 112.dp else 160.dp), contentPadding = PaddingValues(6.dp)) {
         if (header != null) item(span = { GridItemSpan(maxLineSpan) }) { header() }
         if (list.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Text("مفيش منتجات هنا", Modifier.padding(30.dp)) }
-        items(list, key = { it.id }) { p ->
+        if (compact) items(list, key = { it.id }) { p -> Box(Modifier.padding(3.dp), Alignment.Center) { DealCard(p, open) } }
+        else items(list, key = { it.id }) { p ->
             Card(Modifier.padding(5.dp).clickable { open(p.id) }) {
                 Box {
                     AsyncImage(p.image, p.name, Modifier.fillMaxWidth().height(150.dp))
@@ -869,11 +871,13 @@ fun LightBubble(modifier: Modifier) {
 
 @Composable
 fun Food(order: () -> Unit) {
-    Box(Modifier.fillMaxWidth().height(200.dp).padding(6.dp).clip(RoundedCornerShape(20.dp)).background(Deep),
-        Alignment.BottomCenter) {
+    // نفس شكل ومكان زرار البنر الرئيسي
+    Box(Modifier.fillMaxWidth().padding(8.dp).aspectRatio(2.33f).clip(RoundedCornerShape(20.dp)).background(Deep)) {
         AsyncImage(Config.t("foodImage", "file:///android_asset/food.jpg"), "المأكولات", Modifier.fillMaxSize(),
             contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-        Box(Modifier.padding(12.dp)) { SunButton(Config.t("foodButton", "اذهب الآن ←"), order) }
+        Box(Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 6.dp)) {
+            SunButton(Config.t("foodButton", "اذهب الآن ←"), order)
+        }
     }
 }
 
