@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.google.firebase.firestore.DocumentSnapshot
 
-private val SECTIONS = listOf("banner", "cats", "offers", "promos", "new", "best", "ads", "food")
+private val SECTIONS = listOf("banner", "cats", "offers", "promos", "new", "best", "ads", "food", "banner2")
 
 // إعدادات المتجر: بتتغير من لوحة المدير وتظهر فورًا من غير تحديث التطبيق
 object Config {
@@ -32,6 +32,7 @@ object Config {
     var landline by mutableStateOf("0553839105")
     var about by mutableStateOf("سوق الجمعة: كل احتياجاتك في مكان واحد مع توصيل للمنزل.")
     var slides by mutableStateOf(listOf<String>())
+    var slides2 by mutableStateOf(listOf<String>())
     var order by mutableStateOf(SECTIONS)
     var hidden by mutableStateOf(listOf<String>())
     var texts by mutableStateOf(mapOf<String, String>())
@@ -51,6 +52,7 @@ object Config {
             landline = read("landline", landline)
             about = read("about", about)
             slides = list("slides")
+            slides2 = list("slides2")
             texts = (d.get("texts") as? Map<*, *>)?.entries?.associate { "${it.key}" to "${it.value}" }.orEmpty()
             links = (d.get("links") as? List<*>)?.filterIsInstance<Map<*, *>>()
                 ?.map { l -> l.entries.associate { "${it.key}" to "${it.value}" } }.orEmpty()
@@ -73,6 +75,7 @@ fun SouqSections(open: (String) -> Unit, go: (String) -> Unit) {
                 "cats" -> CategoryTiles(go)
                 "promos" -> PromoCards(go)
                 "new" -> NewArrivals(open, go)
+                "banner2" -> LowerBanner { go("all") }
                 "best" -> BestSellers(open, go)
                 "food" -> Food { go("food") }
             }
