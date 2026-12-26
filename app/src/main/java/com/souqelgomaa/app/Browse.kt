@@ -42,12 +42,12 @@ fun byDemand(list: List<Product>, sold: Map<String, Double>) = list.sortedWith(
 // قائمة منتجات فيها بحث وترتيب
 @Composable
 fun ProductList(products: List<Product>, open: (String) -> Unit, header: (@Composable () -> Unit)? = null,
-                search: Boolean = true, footer: (@Composable () -> Unit)? = null) {
+                search: Boolean = true, compact: Boolean = false, footer: (@Composable () -> Unit)? = null) {
     var q by remember { mutableStateOf("") }
     val shown = byDemand(products, popularity()).filter { productMatches(q, it) }
     Column {
         if (search) SouqSearch(q) { q = it }
         // وقت البحث بنخفي الإعلانات عشان النتايج تظهر على طول
-        Grid(shown, open, if (q.isBlank()) header else null, if (q.isBlank()) footer else null)
+        Grid(shown, open, if (q.isBlank()) header else null, if (q.isBlank()) footer else null, compact)
     }
 }
