@@ -459,16 +459,19 @@ fun Home(open: (String) -> Unit, go: (String) -> Unit) {
 fun Inbox(collection: String, openPanel: (() -> Unit)? = null) {
     val uid = auth.currentUser?.uid
     val c = LocalContext.current
+    val messages = collection == "messages"
     var own by remember(collection, uid) { mutableStateOf(listOf<DocumentSnapshot>()) }
-    DisposableEffect(collection, uid) {
+    var fresh by remember(collection, uid) { mutableStateOf(setOf<String>()) }
+    var filter by remember { mutableStateOf("") }
+    var reload by remember { mutableStateOf(0) }
+    DisposableEffect(collection, uid, reload) {
         val l = if (uid == null) null else db.collection(collection).whereEqualTo("userId", uid).addSnapshotListener { s, _ ->
             if (s != null) {
                 own = s.documents
-                // اللي اتقرا جوه التطبيق يتشال من إشعارات الموبايل
-                val phone = c.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
-                s.documents.forEach { phone.cancel(it.id.hashCode()) }
+                val unread = s.documents.filter { it.getBoolean("read") != true }
+                fresh = fresh + unread.map { it.id }
                 // فتح القائمة يعتبرها مقروءة فيختفي العداد الأحمر
-                s.documents.filter { it.getBoolean("read") != true }.forEach { it.reference.update("read", true) }
+                unread.forEach { it.reference.update("read", true) }
             }
         }
         onDispose { l?.remove() }
@@ -476,31 +479,53 @@ fun Inbox(collection: String, openPanel: (() -> Unit)? = null) {
     val common = broadcasts(collection)
     val newest = common.maxOfOrNull { sentAt(it) } ?: 0L
     LaunchedEffect(newest) { Seen.mark(c, collection, newest) }
+    fun remove(d: DocumentSnapshot) {
+        if (d.reference.parent.id == "broadcasts") Seen.hide(c, d.id)
+        else d.reference.delete().addOnFailureListener { c.toast("تعذر المسح") }
+    }
+    fun kind(d: DocumentSnapshot): String {
+        val about = d.text("title") + d.text("body")
+        return if ("طلب" in about || "أوردر" in about) "طلبات" else if ("عرض" in about || "خصم" in about) "عروض" else "أخرى"
+    }
     val list = (own + common).sortedByDescending { sentAt(it) }
-    if (list.isEmpty()) Text("مفيش حاجة لسه", Modifier.padding(24.dp))
-    else Column {
-        TextButton({
-            list.forEach { d -> if (d.reference.parent.id == "broadcasts") Seen.hide(c, d.id) else d.reference.delete() }
-        }) { Text("🗑️ مسح الكل") }
-        list.forEach { d ->
-            Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp), shape = RoundedCornerShape(16.dp),
+    if (list.isEmpty()) Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(if (messages) "📨" else "🔔", fontSize = 56.sp)
+        Text("مفيش حاجة لسه", color = Color.Gray)
+        YellowButton("تحديث") { reload++ }
+    } else Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button({ fresh = emptySet() }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFD600), contentColor = Color(0xFF10233F))) {
+            Text("✓ تحديد الكل كمقروء", fontWeight = FontWeight.Bold)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            listOf("", "طلبات", "عروض", "أخرى").forEach { k -> FilterChip(filter == k, { filter = k }, { Text(k.ifEmpty { "الكل" }) }) }
+        }
+        list.filter { filter.isEmpty() || kind(it) == filter }.forEach { d ->
+            val time = d.getTimestamp("createdAt")?.toDate()
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text((if (collection == "messages") "✉️ " else "🔔 ") + d.text("title"), fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    Text(d.text("body"), fontSize = 14.sp)
-                    if (d.text("date").isNotEmpty()) Text(d.text("date"), fontSize = 11.sp, color = Color.Gray)
-                    Row {
-                        TextButton({
-                            if (d.reference.parent.id == "broadcasts") Seen.hide(c, d.id)
-                            else d.reference.delete().addOnFailureListener { c.toast("تعذر المسح") }
-                        }) { Text("🗑️ مسح") }
+                Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).background(Color(0x22006B4F)), Alignment.Center) {
+                        Text(if (messages) "✉️" else when (kind(d)) { "طلبات" -> "🛒"; "عروض" -> "🏷️"; else -> "🏪" }, fontSize = 24.sp)
+                    }
+                    Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                        Text((if (d.id in fresh) "🔴 " else "") + d.text("title"), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(d.text("body"), fontSize = 12.sp, color = Color.Gray)
+                        Text(if (time != null) java.text.SimpleDateFormat("MM/dd | hh:mm a", java.util.Locale("ar", "EG")).format(time)
+                            else d.text("date"), fontSize = 11.sp, color = Green)
                         val about = d.text("title") + d.text("body")
                         if (openPanel != null && ("أوردر" in about || "طلب" in about))
                             TextButton(openPanel) { Text("➡️ توجه للإدارة") }
                     }
+                    Column(Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0x22D32F2F)).clickable { remove(d) }.padding(10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("🗑️"); Text("مسح", color = Color(0xFFD32F2F), fontSize = 11.sp)
+                    }
                 }
             }
         }
+        YellowButton("🗑️ مسح الكل") { list.forEach(::remove) }
     }
 }
 
@@ -543,13 +568,10 @@ fun Grid(list: List<Product>, open: (String) -> Unit, header: (@Composable () ->
 fun Popup(title: String, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     androidx.compose.ui.window.Dialog(onDismissRequest = close) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-            Card(Modifier.fillMaxWidth().heightIn(max = 640.dp), shape = RoundedCornerShape(24.dp)) {
-                Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, Modifier.weight(1f), fontSize = 20.sp)
-                    FilledTonalButton(close, shape = RoundedCornerShape(10.dp)) { Text("✕") }
-                }
-                HorizontalDivider()
-                Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), content = content)
+            Card(Modifier.fillMaxWidth().heightIn(max = 640.dp), shape = RoundedCornerShape(28.dp)) {
+                PopupHeader(title, close)
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
             }
         }
     }
