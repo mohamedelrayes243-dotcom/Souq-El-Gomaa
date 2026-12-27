@@ -235,7 +235,11 @@ fun App() {
     SoundAlerts()
     val panels = listOfNotNull(
         if (userRole == "admin") Triple("admin_panel", "الإدارة", "👑") else null,
-        if (isMerchant) Triple("merchant", "إدارة التاجر", "🏪") else null,
+        if (isMerchant) when (business) {
+            "restaurant" -> Triple("merchant", "مدير المطعم", "🍽️")
+            "market" -> Triple("merchant", "مدير السوبر ماركت", "🛒")
+            else -> Triple("merchant", "إدارة التاجر", "🏪")
+        } else null,
         if (isCourier) Triple("courier", "المندوب", "🛵") else null,
         if (isSupport) Triple("support", "خدمة العملاء", "🎧") else null)
     val tabs = listOf(Triple("home", "الرئيسية", "🏠"), Triple("food", "المطاعم", "🍽️"),
@@ -247,7 +251,7 @@ fun App() {
         if (r.startsWith("http") || r.startsWith("tel:")) c.view(r)
         else if (r in listOf("cart", "favs", "orders", "notifications", "messages", "admin")) sheet = r
         else if (r == "home") { nav.popBackStack("home", false) }
-        else nav.navigate(r) { popUpTo("home"); launchSingleTop = true }
+        else nav.navigate(r) { launchSingleTop = true }
     }
     LaunchedEffect(supportPanelRequest, isSupport, userRole) {
         if (supportPanelRequest && (isSupport || userRole == "admin")) {
@@ -307,7 +311,7 @@ fun App() {
                 Box(Modifier.fillMaxWidth().fillMaxHeight(if (name == "admin") 0.65f else 0.85f)) {
                     fun move(r: String) { sheet = null; go(r) }
                     when {
-                        name == "favs" -> ProductList(Store.products.filter { it.id in Store.favs }, { sheet = "product:$it" })
+                        name == "favs" -> Favorites({ sheet = "product:$it" }) { sheet = null; nav.navigate("all") }
                         name == "orders" -> Orders { move("all") }
                         else -> Column(Modifier.padding(16.dp)) {
                             Text("الإدارة", fontSize = 22.sp)
@@ -368,7 +372,7 @@ fun App() {
             composable("food") { RestaurantsScreen(open) }
             composable("notifications") { Inbox("notifications") }
             composable("messages") { Inbox("messages") }
-            composable("favs") { ProductList(Store.products.filter { it.id in Store.favs }, open) }
+            composable("favs") { Favorites(open) { go("all") } }
             composable("product/{id}") { e ->
                 Store.products.find { it.id == e.arguments?.getString("id") }?.let { Details(it) }
             }
@@ -692,15 +696,19 @@ fun Account(guest: () -> Unit, orders: () -> Unit) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(if (register) "إنشاء حساب" else "تسجيل الدخول", fontSize = 20.sp, fontWeight = FontWeight.Bold)
             var accounts by remember { mutableStateOf(login.getStringSet("accounts", emptySet()).orEmpty()) }
-            if (!register) accounts.sorted().forEach { mail ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton({ email = mail; pass = "" }, Modifier.weight(1f)) { Text("👤 $mail", maxLines = 1) }
-                    TextButton({ accounts = accounts - mail; login.edit().putStringSet("accounts", accounts).apply() }) { Text("✕") }
+            var list by remember { mutableStateOf(false) }
+            Box {
+                OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), singleLine = true,
+                    leadingIcon = { androidx.compose.material3.Icon(Icons.Filled.Email, null) },
+                    trailingIcon = { if (!register && accounts.isNotEmpty()) TextButton({ list = true }) { Text("▼") } },
+                    placeholder = { Text(if (register) "البريد الإلكتروني" else "البريد الإلكتروني أو رقم الموبايل") })
+                DropdownMenu(list, { list = false }) {
+                    accounts.sorted().forEach { mail ->
+                        DropdownMenuItem({ Text("👤 $mail") }, { email = mail; pass = ""; list = false },
+                            trailingIcon = { TextButton({ accounts = accounts - mail; login.edit().putStringSet("accounts", accounts).apply() }) { Text("✕") } })
+                    }
                 }
             }
-            OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), singleLine = true,
-                leadingIcon = { androidx.compose.material3.Icon(Icons.Filled.Email, null) },
-                placeholder = { Text(if (register) "البريد الإلكتروني" else "البريد الإلكتروني أو رقم الموبايل") })
             OutlinedTextField(pass, { pass = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("كلمة المرور") },
                 leadingIcon = { androidx.compose.material3.Icon(Icons.Filled.Lock, null) },
                 trailingIcon = { TextButton({ show = !show }) { Text(if (show) "إخفاء" else "إظهار") } },
@@ -710,16 +718,13 @@ fun Account(guest: () -> Unit, orders: () -> Unit) {
                 Field(phone, "الموبايل") { phone = it }
                 LocationButton(place) { place = it }
             }
+            var reset by remember { mutableStateOf(false) }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(remember_, { remember_ = it; login.edit().putBoolean("remember", it).apply() })
-                Text("تذكرني")
+                Text("تذكرني", Modifier.weight(1f))
+                TextButton({ reset = true }) { Text("نسيت كلمة المرور؟") }
             }
-            TextButton({
-                if (email.isBlank()) c.toast("اكتب الإيميل الأول")
-                else auth.sendPasswordResetEmail(email.trim()).addOnCompleteListener {
-                    c.toast(if (it.isSuccessful) "بعتنالك رابط على الإيميل" else "تعذر الإرسال")
-                }
-            }, Modifier.align(Alignment.Start)) { Text("نسيت كلمة المرور؟") }
+            if (reset) ResetPassword(email) { reset = false }
             Button({
                 login.edit().putBoolean("remember", remember_).putString("email", if (remember_) email.trim() else "").apply()
                 if (email.isBlank() || pass.length < 6 || (register && name.length < 2)) c.toast("كمّل البيانات (كلمة المرور 6 على الأقل)")
