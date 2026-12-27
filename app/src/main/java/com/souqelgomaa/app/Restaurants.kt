@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package com.souqelgomaa.app
 
+import androidx.compose.foundation.lazy.grid.items
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
@@ -19,6 +20,8 @@ import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+val FOOD_SECTIONS = listOf("مشويات", "شاورما", "بيتزا", "برجر", "وجبات عائلية", "مقبلات", "حلويات", "مشروبات", "أخرى")
 
 private val DEMO = mapOf(
     "مطعم البركة" to listOf("كفتة مشوية" to 120, "فراخ مشوية" to 160, "طبق أرز" to 30),
@@ -43,14 +46,37 @@ fun RestaurantsScreen(open: (String) -> Unit) {
     var chosen by remember { mutableStateOf("") }
     val current = all.find { it.id == chosen } ?: all.firstOrNull()
     if (current == null) { Text("لسه مفيش مطاعم", Modifier.padding(24.dp)); return }
-    Column {
-        Text("🍽️ اختار المطعم", Modifier.padding(start = 12.dp, top = 8.dp))
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
-            all.forEach { r -> FilterChip(current.id == r.id, { chosen = r.id }, { Text(r.text("name")) }, Modifier.padding(3.dp)) }
+    var q by remember(current.id) { mutableStateOf("") }
+    var section by remember(current.id) { mutableStateOf("") }
+    val dishes = Store.products.filter { it.extra["restaurantId"] == current.id }
+    val sections = FOOD_SECTIONS.filter { s -> dishes.any { it.extra["section"] == s } }
+    val shown = dishes.filter { (section.isEmpty() || it.extra["section"] == section) && productMatches(q, it) }
+    androidx.compose.foundation.lazy.grid.LazyVerticalGrid(androidx.compose.foundation.lazy.grid.GridCells.Fixed(2),
+        contentPadding = PaddingValues(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(2) }) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("🍽️ اختار المطعم", fontSize = 19.sp)
+                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    all.forEach { r -> FilterChip(current.id == r.id, { chosen = r.id }, { Text(r.text("name")) }, Modifier.padding(3.dp)) }
+                }
+                Card(Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(14.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(current.text("name"), fontSize = 22.sp)
+                            Text("📍 ${current.text("address")}")
+                            if (current.text("stars").isNotEmpty()) Text("⭐ ${current.text("stars")}")
+                            if (current.text("time").isNotEmpty()) Text("⏱ ${current.text("time")} دقيقة")
+                        }
+                        if (current.text("image").isNotEmpty()) coil.compose.AsyncImage(current.text("image"), null, Modifier.size(80.dp))
+                    }
+                }
+                OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("🔍 ابحث في المطعم...") })
+                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    (listOf("") + sections).forEach { s -> FilterChip(section == s, { section = s }, { Text(s.ifEmpty { "الكل" }) }, Modifier.padding(3.dp)) }
+                }
+            }
         }
-        Text(current.text("name"), Modifier.padding(horizontal = 12.dp), fontSize = 22.sp)
-        Text("📍 ${current.text("address")}", Modifier.padding(horizontal = 12.dp))
-        key(current.id) { ProductList(Store.products.filter { it.extra["restaurantId"] == current.id }, open) }
+        items(shown.size, key = { shown[it].id }) { n -> DealCard(shown[n], open, Modifier.fillMaxWidth()) }
     }
 }
 
@@ -113,12 +139,12 @@ private fun RestaurantEditor(r: DocumentSnapshot, auth: FirebaseAuth, db: Fireba
     var image by remember { mutableStateOf<android.net.Uri?>(null) }
     var busy by remember { mutableStateOf(false) }
     val market = r.text("type") == "market"
-    var section by remember { mutableStateOf(MARKET_SECTIONS.first()) }
+    var section by remember { mutableStateOf(if (market) MARKET_SECTIONS.first() else FOOD_SECTIONS.first()) }
     var logo by remember { mutableStateOf(false) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { image = it }
     fun fail(e: Exception) { busy = false; c.toast("تعذر: ${e.message}") }
     fun save(url: String, value: Double) {
-        db.collection("products").add(foodData(food.trim(), value, r.id, name, url) + if (market) mapOf("section" to section) else emptyMap())
+        db.collection("products").add(foodData(food.trim(), value, r.id, name, url) + mapOf("section" to section))
             .addOnSuccessListener { food = ""; price = ""; image = null; busy = false; c.toast("اتضاف") }
             .addOnFailureListener(::fail)
     }
@@ -140,11 +166,11 @@ private fun RestaurantEditor(r: DocumentSnapshot, auth: FirebaseAuth, db: Fireba
                 }
             }
         }
-        if (market) {
-            Big(if (logo) "جاري الرفع..." else "🖼️ صورة السوبر ماركت") { cover.launch("image/*") }
-            ConfirmButton("🗑️ مسح السوبر ماركت", "تمسح $name؟") { r.reference.delete().addOnFailureListener(::fail) }
+        run {
+            Big(if (logo) "جاري الرفع..." else "🖼️ صورة أو شعار المكان") { cover.launch("image/*") }
+            ConfirmButton("🗑️ مسح المكان", "تمسح $name؟") { r.reference.delete().addOnFailureListener(::fail) }
         }
-        if (market) {
+        run {
             var time by remember { mutableStateOf(r.text("time")) }
             var stars by remember { mutableStateOf(r.text("stars")) }
             listOf("open" to "مفتوح", "fast" to "توصيل سريع", "active" to "ظاهر للعملاء").forEach { (field, label) ->
@@ -175,8 +201,8 @@ private fun RestaurantEditor(r: DocumentSnapshot, auth: FirebaseAuth, db: Fireba
             }.addOnFailureListener(::fail)
         }
         HorizontalDivider()
-        if (market) Row(Modifier.horizontalScroll(rememberScrollState())) {
-            MARKET_SECTIONS.forEach { s -> FilterChip(section == s, { section = s }, { Text(s) }, Modifier.padding(3.dp)) }
+        Row(Modifier.horizontalScroll(rememberScrollState())) {
+            (if (market) MARKET_SECTIONS else FOOD_SECTIONS).forEach { s -> FilterChip(section == s, { section = s }, { Text(s) }, Modifier.padding(3.dp)) }
         }
         Field(food, "اسم المنتج") { food = it }
         Field(price, "السعر") { price = it }
