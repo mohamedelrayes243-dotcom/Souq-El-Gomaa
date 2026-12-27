@@ -155,11 +155,11 @@ fun Stars(n: Int) = Text(if (n <= 0) "☆☆☆☆☆" else "★".repeat(n.coerc
 private fun HomeProducts(open: (String) -> Unit, go: (String) -> Unit) {
     val list = byDemand(Store.products.filter(::inStore), popularity())
     SectionTitle(Config.t("products", "المنتجات")) { go("all") }
-    list.chunked(3).forEach { row ->
+    list.chunked(4).forEach { row ->
         androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().padding(vertical = 4.dp),
             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly) {
-            row.forEach { DealCard(it, open) }
-            repeat(3 - row.size) { androidx.compose.foundation.layout.Spacer(Modifier.width(108.dp)) }
+            row.forEach { DealCard(it, open, Modifier.weight(1f).padding(horizontal = 2.dp)) }
+            repeat(4 - row.size) { androidx.compose.foundation.layout.Spacer(Modifier.weight(1f)) }
         }
     }
 }
