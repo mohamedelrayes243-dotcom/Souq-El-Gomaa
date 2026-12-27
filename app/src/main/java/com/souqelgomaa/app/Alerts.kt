@@ -35,7 +35,7 @@ fun ring(c: Context, id: String, title: String, body: String, target: String = "
         } else @Suppress("DEPRECATION") android.app.Notification.Builder(c)
             .setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))
         val open = PendingIntent.getActivity(c, id.hashCode(), Intent(c, MainActivity::class.java)
-            .putExtra("open", target).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            .putExtra("open", target).putExtra("note", id).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         manager.notify(id.hashCode(), builder.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title)
             .setContentText(body).setStyle(android.app.Notification.BigTextStyle().bigText(body))
@@ -60,7 +60,7 @@ fun watchAlerts(c: Context, uid: String?): List<ListenerRegistration> {
     fun watch(query: Query, title: String, target: String, wanted: (DocumentSnapshot) -> Boolean) =
         query.addSnapshotListener { s, _ ->
             s?.documentChanges?.filter { it.type != DocumentChange.Type.REMOVED }?.map { it.document }
-                ?.filter { sentAt(it) > since() && wanted(it) }?.forEach { d ->
+                ?.filter { sentAt(it) > since() && wanted(it) }?.sortedBy { sentAt(it) }?.forEach { d ->
                     val message = title != ""
                     if (!(if (message) Prefs.muteMessages else Prefs.muteAlerts))
                         ring(c, d.id, if (message) title else d.text("title"),
@@ -80,7 +80,7 @@ fun watchAlerts(c: Context, uid: String?): List<ListenerRegistration> {
     val everyone = db.collection("broadcasts").addSnapshotListener { s, _ ->
         s?.documents?.filter { sentAt(it) > since() }?.forEach {
             val message = it.text("kind") == "messages"
-            if (!(if (message) Prefs.muteMessages else Prefs.muteAlerts)) ring(c, it.id, it.text("title"), it.text("body"))
+            if (!(if (message) Prefs.muteMessages else Prefs.muteAlerts)) ring(c, it.id, it.text("title"), it.text("body"), if (message) "messages" else "notifications")
         }
     }
     if (uid == null) return listOf(everyone)
