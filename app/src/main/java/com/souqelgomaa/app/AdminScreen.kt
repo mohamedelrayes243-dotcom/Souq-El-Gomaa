@@ -249,6 +249,11 @@ fun AdminScreen() {
     fun found(o: DocumentSnapshot) = matches(q, o.text("code"), o.text("name"), o.text("phone"), o.text("city"), o.text("address"))
     Column(Modifier.fillMaxSize()) {
         var menu by remember { mutableStateOf(true) }
+        val support = liveDocs("badgeSupport") { db.collection("support_chats").whereGreaterThan("unreadSupport", 0) }
+        fun pending(n: String) = data[n].orEmpty().count { it.text("status") == "pending" }
+        fun fromStore(kind: String) = requests.count { r -> data["staff"].orEmpty().any { it.id == r.text("merchantId") && it.text("business") == kind } }
+        val badges = mapOf(1 to pending("orders"), 6 to requests.size, 11 to pending("couriers"), 16 to pending("staff"),
+            18 to support.size, 14 to fromStore("restaurant"), 20 to fromStore("market"))
         val tabs = listOf("الرئيسية", "الطلبات", "المنتجات", "العملاء", "الإشعارات", "إضافة منتج", "طلبات التجار",
                 "الأقسام", "الخصومات", "الإعلانات", "التصميم", "🛵 المناديب", "الشات", "الأكثر مبيعًا", "المطاعم", "الحسابات", "🏪 التجار", "🗄️ الأوردرات القديمة", "🎧 خدمة العملاء", "⭐ التقييمات", "🛒 السوبر ماركت", "🎯 بنر العروض", "👥 الحسابات والأدوار")
         TextButton({ menu = !menu }) { Text((if (menu) "▲ " else "▼ ") + "أقسام لوحة التحكم — ${tabs.getOrElse(tab) { "" }}") }
@@ -263,7 +268,8 @@ fun AdminScreen() {
                         Card(Modifier.weight(1f).padding(vertical = 3.dp).clickable { tab = i; menu = false },
                             colors = androidx.compose.material3.CardDefaults.cardColors(containerColor =
                                 if (tab == i) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer)) {
-                            Text(t, Modifier.fillMaxWidth().padding(vertical = 14.dp, horizontal = 4.dp), fontSize = 12.sp, maxLines = 2,
+                            val n = badges[i] ?: 0
+                            Text(if (n > 0) "$t 🔴 $n" else t, Modifier.fillMaxWidth().padding(vertical = 14.dp, horizontal = 4.dp), fontSize = 12.sp, maxLines = 2,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                         }
                     }
@@ -580,7 +586,7 @@ private fun Request(r: DocumentSnapshot, auth: FirebaseAuth, db: FirebaseFiresto
                 val products = db.collection("products")
                 if (ok && type == "add") tx.set(products.document(), mapOf("name" to d["name"], "price" to d["price"],
                     "stock" to d["stock"], "categoryId" to d["categoryId"], "categoryName" to d["categoryName"],
-                    "description" to d["description"], "specs" to (d["specs"] ?: ""), "unit" to (d["unit"] ?: ""), "sizes" to (d["sizes"] ?: emptyList<Any>()), "merchantId" to r.text("merchantId"), "restaurantId" to (d["restaurantId"] ?: ""), "image" to url, "imageUrl" to url, "active" to true,
+                    "description" to d["description"], "specs" to (d["specs"] ?: ""), "unit" to (d["unit"] ?: ""), "sizes" to (d["sizes"] ?: emptyList<Any>()), "merchantId" to r.text("merchantId"), "restaurantId" to (d["restaurantId"] ?: ""), "section" to (d["section"] ?: ""), "image" to url, "imageUrl" to url, "active" to true,
                     "discountActive" to false, "createdAt" to FieldValue.serverTimestamp()))
                 if (ok && type == "delete") tx.delete(products.document(r.text("productId")))
                 if (ok && type == "discount") tx.update(products.document(r.text("productId")), mapOf("discountActive" to true,
