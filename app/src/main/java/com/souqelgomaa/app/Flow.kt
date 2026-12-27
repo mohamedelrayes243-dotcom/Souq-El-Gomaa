@@ -81,7 +81,7 @@ fun sendOrder(order: Map<String, Any?>, area: String, merchants: List<String>, o
     }
     if (area.isEmpty()) { save(null); return }
     db.collection("couriers").whereArrayContains("areas", area).get()
-        .addOnSuccessListener { s -> save(s.documents.firstOrNull { it.text("status") == "approved" }) }
+        .addOnSuccessListener { s -> save(s.documents.filter { it.text("status") == "approved" }.randomOrNull()) }
         .addOnFailureListener { save(null) }
 }
 
@@ -155,8 +155,7 @@ fun CourierAreas(couriers: List<DocumentSnapshot>) {
         Row(Modifier.horizontalScroll(rememberScrollState())) {
             areas.forEach { a ->
                 FilterChip(a in mine, {
-                    // كل منطقة ليها مندوب واحد
-                    if (a !in mine) couriers.forEach { it.reference.update("areas", FieldValue.arrayRemove(a)) }
+                    // كل مندوب مناطقه مستقلة، والمنطقة ممكن يكون فيها أكتر من مندوب
                     k.reference.update("areas", if (a in mine) FieldValue.arrayRemove(a) else FieldValue.arrayUnion(a))
                         .addOnFailureListener(::fail)
                 }, { Text(a) }, Modifier.padding(2.dp))
