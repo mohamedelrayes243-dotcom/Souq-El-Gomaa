@@ -38,8 +38,9 @@ val MARKET_SECTIONS = listOf("بقالة", "ألبان وجبن", "مشروبا�
     "حلويات وسناكس", "زيوت وسمن", "أرز ومكرونة", "معلبات", "شاي وقهوة", "منظفات", "عناية شخصية", "مستلزمات أطفال", "أدوات منزلية", "أخرى")
 
 @Composable
-fun MarketScreen(open: (String) -> Unit) {
-    val markets = liveDocs("markets") { db.collection("restaurants").whereEqualTo("active", true) }.filter { it.text("type") == "market" }
+fun MarketScreen(open: (String) -> Unit, food: Boolean = false) {
+    val kind = if (food) "مطعم" else "سوبر ماركت"
+    val markets = liveDocs(if (food) "foods" else "markets") { db.collection("restaurants").whereEqualTo("active", true) }.filter { (it.text("type") == "market") != food }
     var chosen by rememberSaveable { mutableStateOf("") }
     var section by rememberSaveable { mutableStateOf("") }
     var q by rememberSaveable { mutableStateOf("") }
@@ -49,9 +50,9 @@ fun MarketScreen(open: (String) -> Unit) {
         item(span = { GridItemSpan(2) }) {
             Column {
                 OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(16.dp),
-                    placeholder = { Text("ابحث عن سوبر ماركت أو منتج...") }, leadingIcon = { Icon(Icons.Filled.Search, null) })
-                Text(Config.t("marketTitle", "اختار السوبر ماركت"), Modifier.padding(top = 14.dp), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Green)
-                Text(if (markets.isEmpty()) "لسه مفيش سوبر ماركت" else "تصفح المتاجر المتاحة")
+                    placeholder = { Text("ابحث عن $kind أو منتج...") }, leadingIcon = { Icon(Icons.Filled.Search, null) })
+                Text(Config.t(if (food) "foodTitle" else "marketTitle", "اختار ال$kind"), Modifier.padding(top = 14.dp), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Green)
+                Text(if (markets.isEmpty()) "لسه مفيش $kind" else "تصفح المتاجر المتاحة")
             }
         }
         items(markets.filter { m -> matches(q, m.text("name"), m.text("address")) ||
@@ -60,7 +61,7 @@ fun MarketScreen(open: (String) -> Unit) {
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Box(Modifier.fillMaxWidth().height(120.dp)) {
                     if (m.text("image").isNotEmpty()) AsyncImage(m.text("image"), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    else Text("🛒", Modifier.align(Alignment.Center), fontSize = 48.sp)
+                    else Text(if (food) "🍽️" else "🛒", Modifier.align(Alignment.Center), fontSize = 48.sp)
                     val open_ = m.getBoolean("open") != false
                     Tag(if (open_) "مفتوح" else "مغلق", if (open_) Green else Color.Gray, Color.White, Modifier.align(Alignment.TopStart))
                     if (m.getBoolean("fast") == true) Tag("توصيل سريع", Sun, Color(0xFF0B3D2E), Modifier.align(Alignment.TopEnd))
@@ -74,7 +75,7 @@ fun MarketScreen(open: (String) -> Unit) {
             }
         }
         val promo = Config.texts["marketBanner"].orEmpty()
-        if (promo.isNotEmpty()) item(span = { GridItemSpan(2) }) {
+        if (!food && promo.isNotEmpty()) item(span = { GridItemSpan(2) }) {
             Text(promo, Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Sun).padding(16.dp),
                 color = Color(0xFF0B3D2E), fontSize = 17.sp, fontWeight = FontWeight.Bold)
         }
@@ -82,7 +83,7 @@ fun MarketScreen(open: (String) -> Unit) {
         val items = Store.products.filter { it.extra["restaurantId"] == current.id }
         Column {
             TextButton({ chosen = "" }) { Text("➡️ ${current.text("name")}") }
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
+            if (!food) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
                 (listOf("") + MARKET_SECTIONS).forEach { s -> FilterChip(section == s, { section = s }, { Text(s.ifEmpty { "الكل" }) }, Modifier.padding(3.dp)) }
             }
             key(current.id, section) { ProductList(items.filter { section.isEmpty() || it.extra["section"] == section }, open, compact = true) }
