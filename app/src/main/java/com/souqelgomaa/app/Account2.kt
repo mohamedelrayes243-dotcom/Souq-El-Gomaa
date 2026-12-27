@@ -1,6 +1,8 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package com.souqelgomaa.app
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -90,15 +92,22 @@ fun CreateCourier() {
         Field(name, "اسم المندوب") { name = it }
         Field(phone, "رقم الموبايل") { phone = it }
         Secret(pass, "كلمة المرور (6 على الأقل)") { pass = it }
+        var address by remember { mutableStateOf("") }
+        var mine by remember { mutableStateOf(listOf<String>()) }
+        Field(address, "عنوان المندوب (إجباري)") { address = it }
+        Text("مناطق المندوب (اختار واحدة أو أكتر)")
+        Row(Modifier.horizontalScroll(rememberScrollState())) {
+            areaList().forEach { a -> FilterChip(a in mine, { mine = if (a in mine) mine - a else mine + a }, { Text(a) }, Modifier.padding(2.dp)) }
+        }
         Big(if (busy) "جاري الحفظ..." else "إنشاء الحساب") {
             if (busy) return@Big
-            if (name.length < 2 || phone.length < 8 || pass.length < 6) { c.toast("كمّل البيانات"); return@Big }
+            if (name.length < 2 || phone.length < 8 || pass.length < 6 || address.isBlank() || mine.isEmpty()) { c.toast("كمّل البيانات"); return@Big }
             busy = true
             createStaffAccount(c, "courier", phone, pass, "couriers", mapOf(
-                "name" to name.trim(), "phone" to phone.trim(), "address" to "", "status" to "approved",
+                "name" to name.trim(), "phone" to phone.trim(), "address" to address.trim(), "areas" to mine, "status" to "approved",
                 "createdAt" to FieldValue.serverTimestamp())) { ok ->
                 busy = false
-                if (ok) { name = ""; phone = ""; pass = "" }
+                if (ok) { name = ""; phone = ""; pass = ""; address = ""; mine = emptyList() }
             }
         }
     }
