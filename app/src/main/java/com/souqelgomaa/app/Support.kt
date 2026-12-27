@@ -57,7 +57,7 @@ private const val MAX_FILE = 3 * 1024 * 1024
 private fun threadRef(id: String) = db.collection("support_chats").document(id)
 
 private fun clock(d: DocumentSnapshot, field: String) = d.getTimestamp(field)?.toDate()?.let {
-    java.text.SimpleDateFormat("MM/dd hh:mm a", java.util.Locale("ar", "EG")).format(it)
+    java.text.SimpleDateFormat("MM/dd | hh:mm a", java.util.Locale("ar", "EG")).format(it)
 } ?: "⏳"
 
 // الرسالة والملف (مقسم أجزاء) بيتحفظوا مرة واحدة
@@ -135,7 +135,12 @@ private fun Bubble(customerId: String, m: DocumentSnapshot, mine: Boolean) {
     val c = LocalContext.current
     val back = if (mine) Green else MaterialTheme.colorScheme.secondaryContainer
     val front = if (mine) Color.White else MaterialTheme.colorScheme.onSecondaryContainer
+    var ask by remember(m.id) { mutableStateOf(false) }
+    if (ask) androidx.compose.material3.AlertDialog(onDismissRequest = { ask = false }, title = { Text("تمسح الرسالة؟") },
+        confirmButton = { TextButton({ ask = false; m.reference.delete().addOnFailureListener { c.toast("تعذر المسح") } }) { Text("مسح") } },
+        dismissButton = { TextButton({ ask = false }) { Text("إلغاء") } })
     Box(Modifier.fillMaxWidth(), if (mine) Alignment.CenterStart else Alignment.CenterEnd) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.widthIn(max = 260.dp).clip(RoundedCornerShape(18.dp)).background(back)
             .padding(horizontal = 12.dp, vertical = 8.dp)) {
             when (m.text("type")) {
@@ -158,6 +163,11 @@ private fun Bubble(customerId: String, m: DocumentSnapshot, mine: Boolean) {
                 else -> Text(m.text("text"), color = front)
             }
             Text(clock(m, "createdAt"), fontSize = 10.sp, color = front.copy(alpha = 0.7f))
+        }
+            if (mine) Column(Modifier.padding(6.dp).clickable { ask = true }, horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("🗑️", Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xFFD32F2F)).padding(6.dp))
+                Text("مسح", color = Color(0xFFD32F2F), fontSize = 11.sp)
+            }
         }
     }
 }
@@ -268,7 +278,7 @@ fun SupportThread(customerId: String, customerName: String, fromSupport: Boolean
             if (list.isEmpty()) item { Text(if (fromSupport) "مفيش رسائل لسه" else "أهلاً بيك 👋 اكتب رسالتك أو ابعت صورة أو تسجيل") }
             items(list, key = { it.id }) { m ->
                 Row(verticalAlignment = Alignment.Bottom) {
-                    if (!fromSupport && m.text("from") == "support") androidx.compose.material3.Text("🛒", Modifier.padding(4.dp), fontSize = 20.sp)
+                    if (!fromSupport && m.text("from") == "support") Text("🛒", Modifier.padding(4.dp), fontSize = 20.sp)
                     Box(Modifier.weight(1f)) { Bubble(customerId, m, (m.text("from") == "support") == fromSupport) }
                 }
             }
@@ -329,11 +339,7 @@ private fun SupportWindow(close: () -> Unit) {
     Dialog(onDismissRequest = close) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Card(Modifier.fillMaxWidth().height(540.dp), shape = RoundedCornerShape(24.dp)) {
-                Row(Modifier.fillMaxWidth().background(Green).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("🛒 خدمة العملاء", Modifier.weight(1f), color = Color.White, fontSize = 18.sp)
-                    TextButton(close) { Text("✕", color = Color.White, fontSize = 18.sp) }
-                }
-                HorizontalDivider(Modifier.padding(top = 6.dp))
+                PopupHeader("🎧🛒 خدمة العملاء", close)
                 if (user == null) Text("سجّل دخول من «حسابي» عشان تبدأ الشات", Modifier.padding(20.dp))
                 else SupportThread(user.uid, user.displayName.orEmpty().ifBlank { user.email?.substringBefore("@") ?: "عميل" },
                     false, Modifier.weight(1f))
