@@ -107,7 +107,7 @@ fun product(d: DocumentSnapshot): Product {
     val sale = if (!on) price else if (d.text("discountType") == "fixed") price - v else price * (1 - v / 100)
     return Product(d.id, d.text("name"), d.text("imageUrl").ifEmpty { d.text("image") },
         d.text("categoryId"), d.text("description"), price, Math.round(sale.coerceIn(0.0, maxOf(price, 0.0)) * 100) / 100.0,
-        listOf("categoryName", "brand", "rating", "stock", "specifications", "details", "restaurantId", "section").associateWith { d.text(it) }, d.text("merchantId"),
+        listOf("categoryName", "brand", "rating", "stock", "specifications", "details", "restaurantId", "section", "merchantName").associateWith { d.text(it) }, d.text("merchantId"),
         d.get("offerRate")?.toString()?.toDoubleOrNull()?.takeIf { d.getTimestamp("offerEndAt")?.toDate()?.after(now) == true },
         d.text("unit"), readSizes(d.get("sizes")),
         (d.get("createdAt") as? com.google.firebase.Timestamp)?.seconds ?: 0L)
@@ -130,6 +130,7 @@ object Store {
             if (s != null) products = s.documents.map(::product)
         }
         Config.start()
+        Shops.start()
         db.collection("categories").whereEqualTo("active", true).addSnapshotListener { s, _ ->
             if (s != null) categories = s.documents.sortedBy { it.num("order") }.map { Category(it.id, it.text("name"), it.text("icon"), it.text("parentId"), it.text("image")) }
         }
@@ -347,7 +348,7 @@ fun App() {
                 else
                 LazyVerticalGrid(GridCells.Fixed(2), contentPadding = PaddingValues(8.dp)) {
                     item(span = { GridItemSpan(maxLineSpan) }) { Big("🛍️ كل المنتجات") { nav.navigate("all") } }
-                    items(Store.categories) { c ->
+                    items(Store.categories.filter { it.name.trim() !in listOf("مطاعم", "المطاعم", "سوبر ماركت", "السوبر ماركت") }) { c ->
                         Card(Modifier.padding(6.dp).clickable { nav.navigate("cat/${c.id}") }) {
                             Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 if (c.image.isNotEmpty()) AsyncImage(c.image, c.name, Modifier.fillMaxWidth().height(100.dp))
@@ -520,6 +521,7 @@ fun Grid(list: List<Product>, open: (String) -> Unit, header: (@Composable () ->
                 }
                 Column(Modifier.padding(8.dp)) {
                     Text(p.name, maxLines = 1)
+                    ShopLine(p)
                     Stars(p.extra["rating"]?.toDoubleOrNull()?.toInt() ?: 0)
                     Text("${p.sale} ج.م" + if (p.unit.isEmpty()) "" else " / ${p.unit}", color = MaterialTheme.colorScheme.primary)
                     Text(if (p.sale < p.price) "${p.price} ج.م" else " ",
@@ -560,6 +562,7 @@ fun Details(p: Product) {
     val shape = RoundedCornerShape(10.dp)
     AsyncImage(p.image, p.name, Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(16.dp)))
     Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        ShopLine(p)
         if (!x["categoryName"].isNullOrBlank()) SuggestionChip({}, { Text(x["categoryName"]!!) })
         Text("  " + x["brand"].orEmpty())
     }
