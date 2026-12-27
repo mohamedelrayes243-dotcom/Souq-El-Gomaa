@@ -41,46 +41,6 @@ private fun foodData(name: String, price: Double, restaurant: String, restaurant
     "showOnHome" to false, "discountActive" to false, "createdAt" to FieldValue.serverTimestamp())
 
 @Composable
-fun RestaurantsScreen(open: (String) -> Unit) {
-    val all = liveDocs("restaurants") { db.collection("restaurants").whereEqualTo("active", true) }.filter { it.text("type") != "market" }
-    var chosen by remember { mutableStateOf("") }
-    val current = all.find { it.id == chosen } ?: all.firstOrNull()
-    if (current == null) { Text("لسه مفيش مطاعم", Modifier.padding(24.dp)); return }
-    var q by remember(current.id) { mutableStateOf("") }
-    var section by remember(current.id) { mutableStateOf("") }
-    val dishes = Store.products.filter { it.extra["restaurantId"] == current.id }
-    val sections = FOOD_SECTIONS.filter { s -> dishes.any { it.extra["section"] == s } }
-    val shown = dishes.filter { (section.isEmpty() || it.extra["section"] == section) && productMatches(q, it) }
-    androidx.compose.foundation.lazy.grid.LazyVerticalGrid(androidx.compose.foundation.lazy.grid.GridCells.Fixed(2),
-        contentPadding = PaddingValues(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(2) }) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("🍽️ اختار المطعم", fontSize = 19.sp)
-                Row(Modifier.horizontalScroll(rememberScrollState())) {
-                    all.forEach { r -> FilterChip(current.id == r.id, { chosen = r.id }, { Text(r.text("name")) }, Modifier.padding(3.dp)) }
-                }
-                Card(Modifier.fillMaxWidth()) {
-                    Row(Modifier.padding(14.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(current.text("name"), fontSize = 22.sp)
-                            Text("📍 ${current.text("address")}")
-                            if (current.text("stars").isNotEmpty()) Text("⭐ ${current.text("stars")}")
-                            if (current.text("time").isNotEmpty()) Text("⏱ ${current.text("time")} دقيقة")
-                        }
-                        if (current.text("image").isNotEmpty()) coil.compose.AsyncImage(current.text("image"), null, Modifier.size(80.dp))
-                    }
-                }
-                OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("🔍 ابحث في المطعم...") })
-                Row(Modifier.horizontalScroll(rememberScrollState())) {
-                    (listOf("") + sections).forEach { s -> FilterChip(section == s, { section = s }, { Text(s.ifEmpty { "الكل" }) }, Modifier.padding(3.dp)) }
-                }
-            }
-        }
-        items(shown.size, key = { shown[it].id }) { n -> DealCard(shown[n], open, Modifier.fillMaxWidth()) }
-    }
-}
-
-@Composable
 fun AdminRestaurants(auth: FirebaseAuth, db: FirebaseFirestore, market: Boolean = false) {
     val kind = if (market) "السوبر ماركت" else "المطعم"
     val c = LocalContext.current
