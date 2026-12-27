@@ -75,12 +75,12 @@ fun SouqSections(open: (String) -> Unit, go: (String) -> Unit) {
                 "banner" -> HeroBanner(go)
                 "cats" -> CategoryTiles(go)
                 "promos" -> PromoCards(go)
-                "new" -> NewAndBest(open, go)
+                "new" -> if ("offers" in Config.hidden) NewAndBest(open, go) else Unit
                 "banner2" -> LowerBanner { go("all") }
                 "offersbanner" -> coil.compose.AsyncImage(Images.offers, "عروض اليوم", Modifier.fillMaxWidth().padding(8.dp)
                     .aspectRatio(734f / 207f).clickable { go("list/offers") }, contentScale = ContentScale.Fit)
                 "tall1" -> TallBanners(go)
-                "best" -> if (!Config.shows("new")) NewAndBest(open, go) else Unit
+                "best" -> if ("offers" in Config.hidden && !Config.shows("new")) NewAndBest(open, go) else Unit
                 "food" -> Food { go("food") }
                 "products" -> HomeProducts(open, go)
             }
