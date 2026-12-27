@@ -69,7 +69,7 @@ class AlertJob : JobService() {
                             ring(this, d.id, "💬 رسالة جديدة", d.text("text"), "chat")
                     } else {
                         val message = d.reference.parent.id == "messages" || d.text("kind") == "messages"
-                        if (!(if (message) Prefs.muteMessages else Prefs.muteAlerts)) ring(this, d.id, d.text("title"), d.text("body"))
+                        if (!(if (message) Prefs.muteMessages else Prefs.muteAlerts)) ring(this, d.id, d.text("title"), d.text("body"), if (message) "messages" else "notifications")
                     }
                 }
             if (tasks.all { it.isSuccessful }) local(this).edit().putLong("since", now).apply()
