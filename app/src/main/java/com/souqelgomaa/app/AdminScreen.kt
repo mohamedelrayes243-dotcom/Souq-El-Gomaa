@@ -250,11 +250,11 @@ fun AdminScreen() {
     Column(Modifier.fillMaxSize()) {
         var menu by remember { mutableStateOf(true) }
         val tabs = listOf("الرئيسية", "الطلبات", "المنتجات", "العملاء", "الإشعارات", "إضافة منتج", "طلبات التجار",
-                "الأقسام", "الخصومات", "الإعلانات", "التصميم", "🛵 المناديب", "الشات", "الأكثر مبيعًا", "المطاعم", "الحسابات", "🏪 التجار", "🗄️ الأوردرات القديمة", "🎧 خدمة العملاء", "⭐ التقييمات", "🛒 السوبر ماركت")
+                "الأقسام", "الخصومات", "الإعلانات", "التصميم", "🛵 المناديب", "الشات", "الأكثر مبيعًا", "المطاعم", "الحسابات", "🏪 التجار", "🗄️ الأوردرات القديمة", "🎧 خدمة العملاء", "⭐ التقييمات", "🛒 السوبر ماركت", "🎯 بنر العروض")
         TextButton({ menu = !menu }) { Text((if (menu) "▲ " else "▼ ") + "أقسام لوحة التحكم — ${tabs.getOrElse(tab) { "" }}") }
         if (menu) Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()).padding(horizontal = 6.dp)) {
             listOf("💰 البيع والحسابات" to listOf(0, 1, 13, 15, 17), "📦 المنتجات والمتاجر" to listOf(2, 5, 7, 8, 14, 20),
-                "👥 الناس" to listOf(3, 16, 6, 11), "💬 التواصل" to listOf(4, 12, 18, 19), "🎨 شكل التطبيق" to listOf(10, 9)).forEach { (group, ids) ->
+                "👥 الناس" to listOf(3, 16, 6, 11), "💬 التواصل" to listOf(4, 12, 18, 19), "🎨 شكل التطبيق" to listOf(21, 10, 9)).forEach { (group, ids) ->
             Text(group, Modifier.padding(top = 8.dp, bottom = 2.dp), fontSize = 16.sp, color = Green)
             ids.chunked(3).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -275,7 +275,7 @@ fun AdminScreen() {
         Text(listOf("ملخص المتجر", "متابعة الطلبات وحالتها", "تعديل ومسح المنتجات", "بيانات العملاء", "إرسال إشعارات", "إضافة منتج جديد",
             "الموافقة على طلبات التجار", "أقسام المنتجات", "خصومات المنتجات", "الإعلانات", "تعديل شكل وكلام وصور التطبيق", "المناديب",
             "محادثات العملاء", "المنتجات الأكثر مبيعاً", "المطاعم ومنتجاتها", "الحسابات", "التجار", "الطلبات القديمة", "الرد على العملاء",
-            "تقييمات العملاء", "السوبر ماركت ومنتجاته").getOrElse(tab) { "" }, Modifier.padding(horizontal = 12.dp), fontSize = 12.sp)
+            "تقييمات العملاء", "السوبر ماركت ومنتجاته", "صور البنر الرئيسي ومدتها وكل صورة بتفتح إيه").getOrElse(tab) { "" }, Modifier.padding(horizontal = 12.dp), fontSize = 12.sp)
         LaunchedEffect(tab) { adminQ = ""; q = "" }
         val rest = liveDocs("adminRest") { db.collection("restaurants") }
         val names = when (tab) {
@@ -463,6 +463,7 @@ fun AdminScreen() {
                 7 -> item { SouqCategories(auth, db) }
                 14 -> item { Column { RestaurantOwners(db); AdminRestaurants(auth, db) } }
                 20 -> item { AdminRestaurants(auth, db, true) }
+                21 -> item { BannerAdmin(auth, db) }
                 8 -> item { ManagerDiscounts(products.filter { matches(adminQ, it.text("name")) }.sortedBy { it.text("name") }) }
                 9 -> item { ManagerAds(auth, db) }
                 11 -> item {
@@ -815,23 +816,6 @@ private fun SouqDesign(auth: FirebaseAuth, db: FirebaseFirestore) {
             Big("🖼️ تغيير الشعار") { image("logo") }
         }
         Text("🏠 الشاشة الرئيسية: الصور والإعلانات", Modifier.padding(top = 8.dp), fontSize = 19.sp, color = Green)
-        Group("🖼️ البنر العلوي") {
-            Pictures("slides", Config.slides)
-            Field(slideHours, "مدة الصورة الجديدة بالساعات (فاضي = دايمًا)") { slideHours = it }
-            Toggle2("heroButton", "زرار العرض على البنر"); Words("bannerButton", "كلام الزرار")
-            var find by remember { mutableStateOf("") }
-            Field(find, "عايز صورة تودي لمنتج معين؟ اكتب اسمه") { find = it }
-            val found = if (find.isBlank()) emptyList() else Store.products.filter { matches(find, it.name) }.take(4)
-            Config.slides.ifEmpty { listOf("") }.forEachIndexed { n, url ->
-                Text("الصورة ${n + 1} لما العميل يضغط عليها تفتح:")
-                Row(Modifier.horizontalScroll(rememberScrollState())) {
-                    (listOf("all" to "المنتجات", "list/offers" to "العروض", "food" to "المطاعم", "market" to "السوبر ماركت", "cats" to "الأقسام") +
-                        found.map { "product/${it.id}" to it.name }).forEach { (v, l) ->
-                        FilterChip((Config.texts["link|$url"] ?: "all").ifEmpty { "all" } == v, { save(mapOf("texts" to mapOf("link|$url" to v))) }, { Text(l) }, Modifier.padding(2.dp))
-                    }
-                }
-            }
-        }
         Group("🖼️ البنر السفلي") { Pictures("slides2", Config.slides2) }
         Group("📢 الإعلانات المدفوعة") { Words("hourPrice", "سعر ساعة الإعلان بالجنيه"); Toggle2("tiles", "مربعين الإعلانات") }
         Text("🛍️ الأقسام والمتاجر", Modifier.padding(top = 8.dp), fontSize = 19.sp, color = Green)
@@ -858,10 +842,10 @@ private fun SouqDesign(auth: FirebaseAuth, db: FirebaseFirestore) {
         Group("🟦 مربعات المطاعم والأقسام") {
             Words("tileLabel:food", "كلمة مربع المطاعم"); Words("tileLabel:market", "كلمة مربع السوبر ماركت"); Words("tileLabel:cats", "كلمة مربع الأقسام")
             Text("لون خلفية الكلمة")
-            Row { listOf("أخضر" to "", "أسود" to "111111", "أحمر" to "B71C1C", "أزرق" to "0D47A1").forEach { (l, v) ->
+            Row { listOf("أصفر" to "", "أسود" to "111111", "أحمر" to "B71C1C", "أزرق" to "0D47A1").forEach { (l, v) ->
                 FilterChip(Config.texts["tileColor"].orEmpty() == v, { save(mapOf("texts" to mapOf("tileColor" to v))) }, { Text(l) }, Modifier.padding(2.dp)) } }
             (listOf("ad_food" to "المربع الكبير: المطاعم", "ad_market" to "المربع الكبير: السوبر ماركت", "ad_cats" to "المربع الكبير: الأقسام", "all" to "كل الأقسام",
-                "food" to "المطاعم", "orders" to "طلباتي") + Store.categories.filter { it.parent.isEmpty() }.map { it.id to it.name })
+                "food" to "المطاعم") + Store.categories.filter { it.parent.isEmpty() }.map { it.id to it.name })
                 .forEach { (key, label) -> Toggle2("tile:$key", label); OnePicture("tileImage:$key", "صورة $label") }
         }
         Group("📐 البنرات الطولية") {
