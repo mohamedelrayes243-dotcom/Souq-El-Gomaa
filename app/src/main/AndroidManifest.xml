@@ -19,6 +19,12 @@
         <service android:name=".AlertService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="order and message alerts"/>
         </service>
+        <receiver android:name=".BootReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+            </intent-filter>
+        </receiver>
         <service android:name=".AlertJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false"/>
         <activity android:name=".AuthActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
         <provider android:name="androidx.core.content.FileProvider" android:authorities="com.souqelgomaa.app.files"
