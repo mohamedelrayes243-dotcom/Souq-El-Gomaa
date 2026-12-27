@@ -223,7 +223,11 @@ private fun openFrom(intent: Intent?) {
     when (val target = intent?.getStringExtra("open")) {
         "support" -> supportOpen = true
         "support_panel" -> supportPanelRequest = true
-        "notifications", "messages", "chat" -> sheet = target
+        "notifications", "messages", "chat" -> {
+            sheet = target
+            val note = intent.getStringExtra("note")
+            if (target != "chat" && note != null) db.collection(target).document(note).update("read", true)
+        }
     }
 }
 
@@ -369,7 +373,7 @@ fun App() {
             composable("list/{kind}") { e -> QuickList(e.arguments?.getString("kind").orEmpty(), open) }
             composable("password") { PasswordPage() }
             composable("settings") { SouqSettingsPage { go(it) } }
-            composable("food") { RestaurantsScreen(open) }
+            composable("food") { MarketScreen(open, food = true) }
             composable("notifications") { Inbox("notifications") }
             composable("messages") { Inbox("messages") }
             composable("favs") { Favorites(open) { go("all") } }
@@ -405,10 +409,13 @@ fun Header(back: (() -> Unit)?, go: (String) -> Unit, route: String) {
     }
     val uid = user?.uid
     var counts by remember(uid) { mutableStateOf(mapOf<String, Int>()) }
+    var latest by remember(uid) { mutableStateOf("") }
     DisposableEffect(uid) {
         val l = if (uid == null) emptyList() else listOf("notifications", "messages").map { n ->
             db.collection(n).whereEqualTo("userId", uid).addSnapshotListener { s, _ ->
                 if (s != null) counts = counts + (n to s.documents.count { it.getBoolean("read") != true })
+                if (s != null && n == "notifications") latest = s.documents.filter { it.getBoolean("read") != true }
+                    .maxByOrNull { sentAt(it) }?.let { "${it.text("title")}: ${it.text("body")}" }.orEmpty()
             }
         }
         onDispose { l.forEach { it.remove() } }
@@ -419,7 +426,8 @@ fun Header(back: (() -> Unit)?, go: (String) -> Unit, route: String) {
     val name = user?.displayName.orEmpty().ifBlank { user?.email?.substringBefore("@") ?: "حسابي" }
     Column(Modifier.fillMaxWidth().background(Green).statusBarsPadding()) {
         TopBar(back, go, route, listOf("notifications", "messages").associateWith { (counts[it] ?: 0) + (news[it] ?: 0) })
-
+        if (latest.isNotEmpty()) Text("🔔 $latest", Modifier.fillMaxWidth().clickable { go("notifications") }.padding(horizontal = 12.dp, vertical = 6.dp),
+            color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
 
@@ -455,6 +463,9 @@ fun Inbox(collection: String, openPanel: (() -> Unit)? = null) {
         val l = if (uid == null) null else db.collection(collection).whereEqualTo("userId", uid).addSnapshotListener { s, _ ->
             if (s != null) {
                 own = s.documents
+                // اللي اتقرا جوه التطبيق يتشال من إشعارات الموبايل
+                val phone = c.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+                s.documents.forEach { phone.cancel(it.id.hashCode()) }
                 // فتح القائمة يعتبرها مقروءة فيختفي العداد الأحمر
                 s.documents.filter { it.getBoolean("read") != true }.forEach { it.reference.update("read", true) }
             }
