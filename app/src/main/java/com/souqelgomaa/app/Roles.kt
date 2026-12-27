@@ -152,7 +152,14 @@ fun MerchantScreen(login: () -> Unit) = Gate("merchant", "تاجر", login) { ui
     var category by remember { mutableStateOf<Category?>(null) }
     var image by remember { mutableStateOf<Uri?>(null) }
     var busy by remember { mutableStateOf(false) }
-    val myRestaurant = liveDocs("my$uid") { db.collection("restaurants").whereEqualTo("merchantId", uid) }.firstOrNull()?.id.orEmpty()
+    val places = liveDocs("my$uid") { db.collection("restaurants").whereEqualTo("merchantId", uid) }
+    var placeId by remember { mutableStateOf("") }
+    var section by remember { mutableStateOf("") }
+    val place = places.find { it.id == placeId } ?: places.firstOrNull()
+    val myRestaurant = place?.id.orEmpty()
+    val store = business == "market" || business == "restaurant"
+    val sections = if (business == "market") MARKET_SECTIONS else FOOD_SECTIONS
+    val newOrders = panelCount("merchant")
     var tab by remember { mutableStateOf(0) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { image = it }
     fun send(type: String, productId: String, name: String, data: Map<String, Any>, done: () -> Unit = {}) {
@@ -166,7 +173,8 @@ fun MerchantScreen(login: () -> Unit) = Gate("merchant", "تاجر", login) { ui
         item {
             Row(Modifier.horizontalScroll(rememberScrollState())) {
                 listOf("➕ إضافة", "🏷️ الخصومات والإزالة", "📋 طلباتي", "📦 الأوردرات", "⭐ عرض مدفوع", "💰 كشف الحساب").forEachIndexed { i, t ->
-                    FilterChip(tab == i, { tab = i }, { Text(t) }, Modifier.padding(3.dp))
+                    val n = if (i == 3) newOrders else if (i == 2) requests.count { it.text("status") == "pending" } else 0
+                    FilterChip(tab == i, { tab = i }, { Text(if (n > 0) "$t 🔴 $n" else t) }, Modifier.padding(3.dp))
                 }
             }
         }
@@ -175,7 +183,17 @@ fun MerchantScreen(login: () -> Unit) = Gate("merchant", "تاجر", login) { ui
             listOf("اسم المنتج", "السعر", "الكمية", "الوصف", "المواصفات (كل ميزة في سطر)").forEachIndexed { i, l ->
                 Field(f[i], l) { v -> f = f.toMutableList().also { it[i] = v } }
             }
-            Row(Modifier.horizontalScroll(rememberScrollState())) {
+            if (store) {
+                Text(if (business == "market") "اختار السوبر ماركت" else "اختار المطعم")
+                if (places.isEmpty()) Text("لسه المدير مربطش مكان بحسابك")
+                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    places.forEach { p -> FilterChip(myRestaurant == p.id, { placeId = p.id }, { Text(p.text("name")) }, Modifier.padding(2.dp)) }
+                }
+                Text(if (business == "market") "أقسام السوبر ماركت" else "أقسام المطعم")
+                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    sections.forEach { s -> FilterChip(section == s, { section = s }, { Text(s) }, Modifier.padding(2.dp)) }
+                }
+            } else Row(Modifier.horizontalScroll(rememberScrollState())) {
                 Store.categories.forEach { k -> FilterChip(category?.id == k.id, { category = k }, { Text(k.name) }, Modifier.padding(2.dp)) }
             }
             Big(if (image == null) "📷 اختيار صورة" else "✅ تم اختيار الصورة") { pick.launch("image/*") }
@@ -184,11 +202,12 @@ fun MerchantScreen(login: () -> Unit) = Gate("merchant", "تاجر", login) { ui
                 val stock = f[2].toIntOrNull()
                 val uri = image
                 val cat = category
-                if (f[0].isBlank() || price == null || stock == null || uri == null || cat == null) c.toast("كمّل البيانات والصورة")
+                if (f[0].isBlank() || price == null || stock == null || uri == null || (if (store) section !in sections || place == null else cat == null)) c.toast("كمّل البيانات والصورة")
                 else runCatching { imageData(c, uri) }.onFailure { c.toast("تعذر قراءة الصورة") }.onSuccess { img ->
                     busy = true
                     send("add", "", f[0].trim(), mapOf("name" to f[0].trim(), "price" to price, "stock" to stock,
-                        "description" to f[3], "specs" to f[4], "categoryId" to cat.id, "categoryName" to cat.name, "imageData" to img,
+                        "description" to f[3], "specs" to f[4], "categoryId" to (if (store) "" else cat!!.id), "categoryName" to (if (store) place!!.text("name") else cat!!.name),
+                        "section" to (if (store) section else ""), "imageData" to img,
                         "restaurantId" to myRestaurant)) {
                         f = List(5) { "" }; image = null; busy = false
                     }
