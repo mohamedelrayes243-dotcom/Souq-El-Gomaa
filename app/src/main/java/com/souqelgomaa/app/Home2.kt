@@ -134,8 +134,7 @@ fun CategoryTiles(go: (String) -> Unit) {
         fun img(key: String, other: String = "") = Config.texts["tileImage:$key"].orEmpty().ifEmpty { other }
         if (Config.shows("tile:all")) item { Tile("🔲", "كل الأقسام", img("all")) { go("cats") } }
         items(main.filter { Config.shows("tile:${it.id}") }, key = { it.id }) { k -> Tile(k.icon, k.name, img(k.id, k.image)) { go("cat/${k.id}") } }
-        if (Config.shows("tile:food")) item { Tile("🍽️", "المطاعم", img("food")) { go("food") } }
-        items(Config.links) { l -> Tile(l["icon"].orEmpty(), l["title"].orEmpty()) { go(l["route"].orEmpty()) } }
+        items(Config.links.filter { it["route"] !in listOf("food", "market") }) { l -> Tile(l["icon"].orEmpty(), l["title"].orEmpty()) { go(l["route"].orEmpty()) } }
     }
 }
 
@@ -154,6 +153,7 @@ fun DealCard(p: Product, open: (String) -> Unit, modifier: Modifier = Modifier.w
             Text("${p.sale} ج.م", color = Green, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             Text(if (offer) "${p.price} ج.م" else " ", fontSize = 10.sp, color = Color.Gray, maxLines = 1,
                 textDecoration = TextDecoration.LineThrough)
+            ShopLine(p)
             Button({ addToCart(p) }, Modifier.fillMaxWidth().height(28.dp), shape = RoundedCornerShape(8.dp),
                 contentPadding = PaddingValues(0.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Sun, contentColor = Color(0xFF0B3D2E))) {
@@ -175,12 +175,19 @@ fun Shelf(title: String, list: List<Product>, open: (String) -> Unit, modifier: 
 }
 
 @Composable
-fun TodayOffers(open: (String) -> Unit, go: (String) -> Unit) = Row(Modifier.fillMaxWidth()) {
-    // عروض اليوم ووصل حديثاً جنب بعض، وكل واحد بيتحرك يمين وشمال
-    Shelf(Config.t("offers", "عروض اليوم").trimStart { !it.isLetter() }, Store.products.filter { inStore(it) && it.sale < it.price }, open, Modifier.weight(1f)) { go("list/offers") }
-    if (Config.shows("new")) Box(Modifier.padding(top = 8.dp).width(2.dp).height(200.dp).background(Color.LightGray))
-    if (Config.shows("new")) Shelf(Config.t("new", "وصل حديثاً").trimStart { !it.isLetter() },
-        Store.products.filter(::inStore).sortedByDescending { it.createdAt }, open, Modifier.weight(1f)) { go("list/new") }
+fun TodayOffers(open: (String) -> Unit, go: (String) -> Unit) = Column(Modifier.fillMaxWidth()) {
+    // العروض لوحدها فوق، وتحتها أحدث المنتجات | فاصل | الأكثر مبيعاً
+    val all = Store.products.filter(::inStore)
+    Shelf(Config.t("offers", "عروض اليوم").trimStart { !it.isLetter() }, all.filter { it.sale < it.price }, open) { go("list/offers") }
+    val newOn = Config.shows("new")
+    val bestOn = Config.shows("best")
+    Row(Modifier.fillMaxWidth()) {
+        if (newOn) Shelf(Config.t("new", "أحدث المنتجات").trimStart { !it.isLetter() },
+            all.sortedByDescending { it.createdAt }, open, Modifier.weight(1f)) { go("list/new") }
+        if (newOn && bestOn) Box(Modifier.padding(top = 8.dp).width(2.dp).height(220.dp).background(Color.LightGray))
+        if (bestOn) Shelf(Config.t("best", "الأكثر مبيعاً").trimStart { !it.isLetter() },
+            byDemand(all, popularity()), open, Modifier.weight(1f)) { go("list/best") }
+    }
 }
 
 @Composable
