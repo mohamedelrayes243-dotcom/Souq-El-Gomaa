@@ -62,13 +62,14 @@ fun MarketScreen(open: (String) -> Unit, food: Boolean = false) {
                 Box(Modifier.fillMaxWidth().height(120.dp)) {
                     if (m.text("image").isNotEmpty()) AsyncImage(m.text("image"), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     else Text(if (food) "🍽️" else "🛒", Modifier.align(Alignment.Center), fontSize = 48.sp)
-                    val open_ = m.getBoolean("open") != false
+                    val open_ = m.getBoolean("open") != false && Shops.openNow(m.id) != false
                     Tag(if (open_) "مفتوح" else "مغلق", if (open_) Green else Color.Gray, Color.White, Modifier.align(Alignment.TopStart))
                     if (m.getBoolean("fast") == true) Tag("توصيل سريع", Sun, Color(0xFF0B3D2E), Modifier.align(Alignment.TopEnd))
                 }
                 Column(Modifier.padding(10.dp)) {
                     Text(m.text("name"), fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     Text("📍 ${m.text("address")}", fontSize = 12.sp, maxLines = 1)
+                    Shops.range(m.id)?.let { Text(it, fontSize = 12.sp, maxLines = 1) }
                     Text(listOfNotNull(m.text("time").takeIf { it.isNotEmpty() }?.let { "⏱ $it دقيقة" },
                         m.text("stars").takeIf { it.isNotEmpty() }?.let { "⭐ $it" }).joinToString(" • "), fontSize = 12.sp, maxLines = 1)
                 }
