@@ -28,7 +28,8 @@ val quickLists = listOf("offers" to "🔥 العروض", "new" to "⭐ وصل ح
 // الأقسام الرئيسية: بترتيب المدير، أو الأكثر طلباً
 @Composable
 fun sortedCategories(): List<Category> {
-    val main = Store.categories.filter { it.parent.isEmpty() }
+    // المطاعم والسوبر ماركت ليهم مربعات لوحدهم فوق
+    val main = Store.categories.filter { k -> k.parent.isEmpty() && listOf("مطاعم", "المطاعم", "سوبر ماركت", "السوبر ماركت").none { it == k.name.trim() } }
     if (Config.texts["catSort"] != "popular") return main
     val sold = popularity()
     return main.sortedByDescending { k ->
@@ -76,15 +77,24 @@ fun AdTiles(open: (String) -> Unit, go: (String) -> Unit) {
             val ad = ads.firstOrNull {
                 it.getString("slot") == slot && (it.getTimestamp("endAt")?.toDate()?.time ?: Long.MAX_VALUE) > now
             }
-            Box(Modifier.weight(1f).height(96.dp).clip(RoundedCornerShape(16.dp)).background(Green).clickable {
+            Card(Modifier.weight(1f).height(132.dp).clickable {
                 val product = ad?.text("productId").orEmpty()
                 if (product.isNotEmpty()) open(product) else go(route)
-            }, Alignment.Center) {
+            }, shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(2.dp, Sun),
+                elevation = CardDefaults.cardElevation(8.dp), colors = CardDefaults.cardColors(containerColor = Green)) {
+              Column(Modifier.fillMaxSize()) {
+              Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
                 val picture = ad?.text("image") ?: Config.texts["tileImage:ad_$slot"].orEmpty()
                 if (picture.isNotEmpty()) AsyncImage(picture, label, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                Text(Config.texts["tileLabel:$slot"].orEmpty().ifEmpty { label }, Modifier.align(if (picture.isNotEmpty()) Alignment.BottomCenter else Alignment.Center)
-                    .padding(5.dp).clip(RoundedCornerShape(50)).background(Config.texts["tileColor"]?.toLongOrNull(16)?.let { Color(0xFF000000 or it) } ?: Sun).padding(horizontal = 8.dp, vertical = 4.dp),
-                    color = if (Config.texts["tileColor"].isNullOrEmpty()) Color(0xFF0B3D2E) else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                else Text(if (slot == "food") "🍔" else if (slot == "market") "🛒" else "🗂️", fontSize = 46.sp)
+              }
+              val tile = Config.texts["tileColor"]?.toLongOrNull(16)?.let { Color(0xFF000000 or it) }
+              Column(Modifier.fillMaxWidth().background(tile ?: Sun).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                  val ink = if (tile == null) Color(0xFF0B3D2E) else Color.White
+                  Text(Config.texts["tileLabel:$slot"].orEmpty().ifEmpty { label }, color = ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                  Text("ادخل اتفرج ←", color = ink, fontSize = 10.sp, maxLines = 1)
+              }
+              }
             }
         }
     }
