@@ -248,7 +248,6 @@ fun AdminScreen() {
     }
     fun found(o: DocumentSnapshot) = matches(q, o.text("code"), o.text("name"), o.text("phone"), o.text("city"), o.text("address"))
     Column(Modifier.fillMaxSize()) {
-        val marks = adminMarks(db)
         var menu by remember { mutableStateOf(true) }
         val support = liveDocs("badgeSupport") { db.collection("support_chats").whereGreaterThan("unreadSupport", 0) }
         fun pending(n: String) = data[n].orEmpty().count { it.text("status") == "pending" }
