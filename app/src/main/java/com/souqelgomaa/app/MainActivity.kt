@@ -185,6 +185,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (showLastCrash(this)) return
         initFirebase(this)
+        val saved = getSharedPreferences("login", Context.MODE_PRIVATE)
+        auth.addAuthStateListener { a ->
+            val mail = a.currentUser?.email
+            if (mail != null && saved.getBoolean("remember", true))
+                saved.edit().putStringSet("accounts", saved.getStringSet("accounts", emptySet()).orEmpty() + mail).apply()
+        }
         // لو العميل مش عايز التطبيق يفتكره، بيخرج من الحساب مع الفتحة الجديدة
         if (savedInstanceState == null && !getSharedPreferences("login", Context.MODE_PRIVATE).getBoolean("remember", true)) auth.signOut()
         runCatching { Store.start(this) }.onFailure {
@@ -233,7 +239,8 @@ fun App() {
         if (isCourier) Triple("courier", "المندوب", "🛵") else null,
         if (isSupport) Triple("support", "خدمة العملاء", "🎧") else null)
     val tabs = listOf(Triple("home", "الرئيسية", "🏠"), Triple("food", "المطاعم", "🍽️"),
-        Triple("all", "المنتجات", "🛍️"), Triple("favs", "المفضلة", "♡"), Triple("cart", "السلة", "🛒")) + panels +
+        Triple("all", "المنتجات", "🛍️"), Triple("favs", "المفضلة", "♡"), Triple("cart", "السلة", "🛒")) +
+        listOfNotNull(if (userRole == "customer") Triple("orders", "طلباتي", "📦") else null) + panels +
         Triple("settings", "حسابي", "👤")
     val c = LocalContext.current
     fun go(r: String) {
@@ -264,7 +271,7 @@ fun App() {
                     val label = Config.t("tab:$r", baseLabel)
                     val custom = Config.texts["icon:tab:$r"].orEmpty()
                     val vector = mapOf("home" to Icons.Filled.Home, "food" to Icons.Filled.List, "all" to Icons.Filled.Menu, "favs" to Icons.Filled.FavoriteBorder,
-                        "cart" to Icons.Filled.ShoppingCart, "settings" to Icons.Filled.Person)[r]
+                        "cart" to Icons.Filled.ShoppingCart, "settings" to Icons.Filled.Person, "orders" to Icons.Filled.DateRange)[r]
                     val count = if (r == "cart") Store.cart.size else if (r == "favs") Store.favs.size else panelCount(r)
                     NavigationBarItem(selected = route == r, onClick = { go(r) }, label = { Text(label, fontSize = 10.sp, maxLines = 1) },
                         icon = { BadgedBox(badge = { if (count > 0) Badge { Text("$count") } }) {
@@ -684,6 +691,13 @@ fun Account(guest: () -> Unit, orders: () -> Unit) {
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(4.dp)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(if (register) "إنشاء حساب" else "تسجيل الدخول", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            var accounts by remember { mutableStateOf(login.getStringSet("accounts", emptySet()).orEmpty()) }
+            if (!register) accounts.sorted().forEach { mail ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton({ email = mail; pass = "" }, Modifier.weight(1f)) { Text("👤 $mail", maxLines = 1) }
+                    TextButton({ accounts = accounts - mail; login.edit().putStringSet("accounts", accounts).apply() }) { Text("✕") }
+                }
+            }
             OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), singleLine = true,
                 leadingIcon = { androidx.compose.material3.Icon(Icons.Filled.Email, null) },
                 placeholder = { Text(if (register) "البريد الإلكتروني" else "البريد الإلكتروني أو رقم الموبايل") })
