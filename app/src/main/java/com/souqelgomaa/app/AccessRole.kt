@@ -20,6 +20,7 @@ fun WatchRole() {
     DisposableEffect(uid) {
         userRole = if (uid == ADMIN_ID) "admin" else "customer"
         isMerchant = false
+        business = ""
         isCourier = false
         isSupport = false
         val id = uid
@@ -28,6 +29,7 @@ fun WatchRole() {
             db.collection("support_agents").document(id).addSnapshotListener { s, _ -> isSupport = s?.getString("status") == "approved" },
             db.collection("staff").document(id).addSnapshotListener { s, _ ->
                 isMerchant = s?.getString("role") == "merchant" && s.getString("status") == "approved"
+                business = s?.getString("business").orEmpty()
             }
         )
         onDispose { listeners.forEach { it.remove() } }
