@@ -42,14 +42,17 @@ fun ResetPassword(start: String, close: () -> Unit) {
     var sent by remember { mutableStateOf(false) }
     AlertDialog(onDismissRequest = close, title = { Text("نسيت كلمة المرور") },
         text = {
-            if (sent) Text("بعتنا رابط على $mail. افتحه واكتب كلمة المرور الجديدة، وبعدين ارجع سجل دخول. لو مش لاقيه بص في Spam.")
+            if (sent) Text("لو $mail مسجل عندنا هيوصلك رابط (مش كود) خلال دقايق. افتحه واكتب كلمة المرور الجديدة. بص كمان في Spam.")
             else Column { Field(mail, "البريد الإلكتروني") { mail = it }; Text("لو حسابك برقم موبايل بس، كلم المدير.", fontSize = 12.sp) }
         },
         confirmButton = {
             TextButton({
                 if (sent) close()
                 else if ("@" !in mail) c.toast("اكتب البريد الإلكتروني")
-                else auth.sendPasswordResetEmail(mail.trim()).addOnSuccessListener { sent = true }
+                else auth.also { it.setLanguageCode("ar") }.sendPasswordResetEmail(mail.trim()).addOnSuccessListener {
+                    sent = true
+                    ring(c, "reset_${System.currentTimeMillis()}", "🔑 تغيير كلمة المرور", "افتح الإيميل (وشوف Spam) واضغط على الرابط")
+                }
                     .addOnFailureListener { c.toast("تعذر الإرسال: ${it.message}") }
             }) { Text(if (sent) "تمام" else "إرسال") }
         },
