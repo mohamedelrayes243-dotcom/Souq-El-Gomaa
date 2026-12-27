@@ -1,5 +1,6 @@
 package com.souqelgomaa.app
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -43,8 +44,11 @@ fun BoxScope.AssistantBubble() {
     SmallBubble("🤖", Modifier.align(Alignment.BottomStart), 0) { show = true }
 
     if (show) Popup("🤖 المساعد", { show = false }) {
-        Field(q, "بتدور على إيه؟") { q = it }
-        val word = q.trim()
+        var asked by remember { mutableStateOf("") }
+        OutlinedTextField(q, { q = it; asked = "" }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(16.dp),
+            placeholder = { Text("بتدور على إيه؟") }, leadingIcon = { Text("✨🔍") })
+        YellowButton("ابحث") { asked = q.trim() }
+        val word = asked
         if (word.isNotEmpty()) {
             val results = Store.products
                 .filter { it.name.contains(word, true) || it.description.contains(word, true) }
