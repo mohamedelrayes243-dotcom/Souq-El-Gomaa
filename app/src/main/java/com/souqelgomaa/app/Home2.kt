@@ -49,8 +49,21 @@ fun TopBar(back: (() -> Unit)?, go: (String) -> Unit, route: String, counts: Map
                 onDispose { auth.removeAuthStateListener(l) }
             }
             LaunchedEffect(route) { name = auth.currentUser?.displayName.orEmpty() }
-            if (auth.currentUser != null) Text(name.ifBlank { auth.currentUser?.email?.substringBefore("@") ?: "حسابي" }, Modifier.clickable { go("settings") }.padding(8.dp),
-                color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            var photo by remember { mutableStateOf("") }
+            val uid = auth.currentUser?.uid
+            DisposableEffect(uid) {
+                val l = uid?.let { db.collection("customers").document(it).addSnapshotListener { d, _ -> photo = d?.getString("photo").orEmpty() } }
+                onDispose { l?.remove() }
+            }
+            val picture: Any? = remember(photo, uid) {
+                if (photo.isNotEmpty()) android.util.Base64.decode(photo, android.util.Base64.DEFAULT) else auth.currentUser?.photoUrl
+            }
+            if (auth.currentUser != null) Row(Modifier.fillMaxWidth().clickable { go("settings") }.padding(4.dp),
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                if (picture != null) AsyncImage(picture, null, Modifier.size(28.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+                Text(name.ifBlank { auth.currentUser?.email?.substringBefore("@") ?: "حسابي" }, Modifier.padding(horizontal = 6.dp),
+                    color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
         }
         listOf("messages" to Icons.Filled.Email, "notifications" to Icons.Filled.Notifications).forEach { (r, icon) ->
             val n = counts[r] ?: 0
@@ -122,24 +135,25 @@ fun CategoryTiles(go: (String) -> Unit) {
         if (Config.shows("tile:all")) item { Tile("🔲", "كل الأقسام", img("all")) { go("cats") } }
         items(main.filter { Config.shows("tile:${it.id}") }, key = { it.id }) { k -> Tile(k.icon, k.name, img(k.id, k.image)) { go("cat/${k.id}") } }
         if (Config.shows("tile:food")) item { Tile("🍽️", "المطاعم", img("food")) { go("food") } }
-        if (Config.shows("tile:orders")) item { Tile("📦", "طلباتي", img("orders")) { go("orders") } }
         items(Config.links) { l -> Tile(l["icon"].orEmpty(), l["title"].orEmpty()) { go(l["route"].orEmpty()) } }
     }
 }
 
 @Composable
-fun DealCard(p: Product, open: (String) -> Unit) {
-    Card(Modifier.width(108.dp).clickable { open(p.id) }, shape = RoundedCornerShape(16.dp)) {
-        Box {
-            AsyncImage(p.image, p.name, Modifier.fillMaxWidth().height(84.dp).padding(6.dp), contentScale = ContentScale.Fit)
-            if (p.sale < p.price && p.price > 0) Badge(Modifier.padding(6.dp), containerColor = Color(0xFFD32F2F), contentColor = Color.White) {
-                Text("-${Math.round((1 - p.sale / p.price) * 100)}%")
+fun DealCard(p: Product, open: (String) -> Unit, modifier: Modifier = Modifier.width(108.dp)) {
+    val offer = p.sale < p.price && p.price > 0
+    Card(modifier.clickable { open(p.id) }, shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Column(Modifier.padding(5.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Box(Modifier.fillMaxWidth().height(86.dp).clip(RoundedCornerShape(10.dp)).background(Color.White)) {
+                AsyncImage(p.image, p.name, Modifier.fillMaxSize().padding(4.dp), contentScale = ContentScale.Fit)
+                if (offer) Text("-${Math.round((1 - p.sale / p.price) * 100)}%", Modifier.align(Alignment.TopEnd)
+                    .clip(RoundedCornerShape(50)).background(Color(0xFFD32F2F)).padding(horizontal = 5.dp), color = Color.White, fontSize = 10.sp)
             }
-        }
-        Column(Modifier.padding(8.dp)) {
-            Text(p.name, maxLines = 1, fontSize = 13.sp)
-            Text("${p.sale} ج.م", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-            Text(if (p.sale < p.price) "${p.price} ج.م" else " ", fontSize = 11.sp, textDecoration = TextDecoration.LineThrough)
+            Text(p.name, maxLines = 1, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text("${p.sale} ج.م", color = Green, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(if (offer) "${p.price} ج.م" else " ", fontSize = 10.sp, color = Color.Gray, maxLines = 1,
+                textDecoration = TextDecoration.LineThrough)
             Button({ addToCart(p) }, Modifier.fillMaxWidth().height(28.dp), shape = RoundedCornerShape(8.dp),
                 contentPadding = PaddingValues(0.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Sun, contentColor = Color(0xFF0B3D2E))) {
@@ -164,6 +178,7 @@ fun Shelf(title: String, list: List<Product>, open: (String) -> Unit, modifier: 
 fun TodayOffers(open: (String) -> Unit, go: (String) -> Unit) = Row(Modifier.fillMaxWidth()) {
     // عروض اليوم ووصل حديثاً جنب بعض، وكل واحد بيتحرك يمين وشمال
     Shelf(Config.t("offers", "عروض اليوم").trimStart { !it.isLetter() }, Store.products.filter { inStore(it) && it.sale < it.price }, open, Modifier.weight(1f)) { go("list/offers") }
+    if (Config.shows("new")) Box(Modifier.padding(top = 8.dp).width(2.dp).height(200.dp).background(Color.LightGray))
     if (Config.shows("new")) Shelf(Config.t("new", "وصل حديثاً").trimStart { !it.isLetter() },
         Store.products.filter(::inStore).sortedByDescending { it.createdAt }, open, Modifier.weight(1f)) { go("list/new") }
 }
