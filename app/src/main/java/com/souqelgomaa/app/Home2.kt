@@ -179,15 +179,8 @@ fun TodayOffers(open: (String) -> Unit, go: (String) -> Unit) = Column(Modifier.
     // العروض لوحدها فوق، وتحتها أحدث المنتجات | فاصل | الأكثر مبيعاً
     val all = Store.products.filter(::inStore)
     Shelf(Config.t("offers", "عروض اليوم").trimStart { !it.isLetter() }, all.filter { it.sale < it.price }, open) { go("list/offers") }
-    val newOn = Config.shows("new")
-    val bestOn = Config.shows("best")
-    Row(Modifier.fillMaxWidth()) {
-        if (newOn) Shelf(Config.t("new", "أحدث المنتجات").trimStart { !it.isLetter() },
-            all.sortedByDescending { it.createdAt }, open, Modifier.weight(1f)) { go("list/new") }
-        if (newOn && bestOn) Box(Modifier.padding(top = 8.dp).width(2.dp).height(220.dp).background(Color.LightGray))
-        if (bestOn) Shelf(Config.t("best", "الأكثر مبيعاً").trimStart { !it.isLetter() },
-            byDemand(all, popularity()), open, Modifier.weight(1f)) { go("list/best") }
-    }
+    if (Config.shows("best")) Shelf(Config.t("best", "الأكثر مبيعاً").trimStart { !it.isLetter() },
+        byDemand(all, popularity()), open) { go("list/best") }
 }
 
 @Composable
