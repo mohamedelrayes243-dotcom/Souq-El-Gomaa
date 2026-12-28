@@ -18,7 +18,8 @@ fun orderDate(o: DocumentSnapshot): String = o.getTimestamp("createdAt")?.toDate
 } ?: o.text("date")
 
 @Composable
-fun BestSellers(orders: List<DocumentSnapshot>) {
+fun BestSellers(orders: List<DocumentSnapshot>, staff: List<DocumentSnapshot>, products: List<DocumentSnapshot>) {
+    val places = liveDocs("bestPlaces") { db.collection("restaurants") }
     val c = LocalContext.current
     val doc = db.collection("settings").document("stats")
     var stats by remember { mutableStateOf<DocumentSnapshot?>(null) }
@@ -31,23 +32,37 @@ fun BestSellers(orders: List<DocumentSnapshot>) {
     fun save(values: Map<String, Any>) {
         doc.set(values, SetOptions.merge()).addOnFailureListener { c.toast("تعذر الحفظ: ${it.message}") }
     }
-    val sold = mutableMapOf<String, Int>()
-    orders.filter { it.text("status") !in listOf("cancelled", "returned") }
+    val merchants = staff.filter { it.text("role") == "merchant" }
+    val staffIds = merchants.map { it.id }.toSet()
+    val byId = products.associateBy { it.id }
+    val free = places.filter { it.text("merchantId") !in staffIds }
+    fun kindOf(t: String) = when (t) { "market" -> "سوبر ماركت"; "restaurant" -> "مطعم"; else -> "تاجر" }
+    // المتجر: رقمه ← (اسمه، نوعه)
+    val shops = merchants.associate { it.id to (it.text("storeName").ifEmpty { it.text("name") } to kindOf(it.text("business"))) } +
+        free.associate { it.id to (it.text("name") to kindOf(if (it.text("type") == "market") "market" else "restaurant")) }
+    fun shopOf(merchant: String, product: String): String =
+        if (merchant in staffIds) merchant else byId[product]?.text("restaurantId").orEmpty().takeIf { it in shops } ?: ""
+    val sold = mutableMapOf<Pair<String, String>, Int>() // (المتجر، المنتج)
+    val info = mutableMapOf<Pair<String, String>, String>() // رقم المنتج
+    orders.filter { it.text("status") !in listOf("cancelled", "failed", "returned") }
         .filter { from == null || it.getTimestamp("createdAt")?.toDate()?.after(from) == true }
         .forEach { o ->
             (o.get("items") as? List<*>)?.filterIsInstance<Map<*, *>>()?.forEach {
-                val name = it["name"].toString()
-                sold[name] = (sold[name] ?: 0) + (it["qty"]?.toString()?.toIntOrNull() ?: 1)
+                val id = it["id"]?.toString().orEmpty()
+                val key = shopOf(it["merchantId"]?.toString().orEmpty(), id) to it["name"].toString()
+                sold[key] = (sold[key] ?: 0) + (it["qty"]?.toString()?.toIntOrNull() ?: 1)
+                info[key] = id
             }
         }
     val all = sold.entries.sortedByDescending { it.value }
+    fun shopName(id: String) = shops[id]?.first ?: "المتجر الرئيسي"
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("🏆 الأكثر مبيعًا", fontSize = 20.sp)
         Row {
             TextButton({
                 if (all.isEmpty()) c.toast("مفيش بيانات تتحفظ")
                 else {
-                    val report = "الأكثر مبيعًا - سوق الجمعة\n" + all.joinToString("\n") { "${it.key} × ${it.value}" }
+                    val report = "الأكثر مبيعًا - سوق الجمعة\n" + all.joinToString("\n") { "${it.key.second} (${shopName(it.key.first)}) × ${it.value}" }
                     c.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
                         .putExtra(Intent.EXTRA_TEXT, report), "حفظ التقرير"))
                 }
@@ -60,6 +75,24 @@ fun BestSellers(orders: List<DocumentSnapshot>) {
         if (from != null) TextButton({ save(mapOf("resetAt" to FieldValue.delete())) }) { Text("↩️ استرجاع كل البيانات") }
         if (hidden) Text("البيانات مخفية")
         else if (all.isEmpty()) Text("مفيش مبيعات لسه")
-        else all.take(10).forEach { Card(Modifier.fillMaxWidth()) { Text("${it.key} × ${it.value}", Modifier.padding(10.dp)) } }
+        else Table(listOf("المنتج" to 200.dp, "المتجر" to 130.dp, "القسم" to 110.dp, "السعر" to 80.dp, "المباع" to 70.dp), all.map { e ->
+            val p = byId[info[e.key]]
+            listOf(cell(e.key.second), cell(shopName(e.key.first)),
+                cell(p?.let { it.text("section").ifEmpty { it.text("categoryName") } }.orEmpty()),
+                cell(p?.text("price").orEmpty().ifEmpty { p?.get("price")?.toString().orEmpty() }), cell("${e.value}"))
+        })
+        if (!hidden) {
+            Text("🏪 التجار والمطاعم والسوبر ماركت", fontSize = 20.sp)
+            val totals = shops.keys.associateWith { id -> all.filter { it.key.first == id }.sumOf { it.value } }
+            Text("شغال: ${totals.count { it.value > 0 }} | مش شغال: ${totals.count { it.value == 0 }}")
+            totals.entries.sortedByDescending { it.value }.forEach { (id, total) ->
+                val own = products.filter { it.text("merchantId") == id || it.text("restaurantId") == id }.map { it.text("name") }
+                val counts = own.associateWith { 0 } + all.filter { it.key.first == id }.associate { it.key.second to it.value }
+                Text("${shopName(id)} — ${shops[id]?.second} | المباع: $total " + if (total > 0) "🟢 شغال" else "🔴 مش شغال", fontSize = 16.sp)
+                if (counts.isEmpty()) Text("مفيش منتجات")
+                else Table(listOf("الصنف" to 220.dp, "عدد المبيعات" to 110.dp),
+                    counts.entries.sortedByDescending { it.value }.map { listOf(cell(it.key), cell("${it.value}")) })
+            }
+        }
     }
 }
