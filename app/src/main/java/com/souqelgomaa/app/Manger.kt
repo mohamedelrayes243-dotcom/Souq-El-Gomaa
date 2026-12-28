@@ -60,7 +60,7 @@ fun Table(head: List<Pair<String, Dp>>, rows: List<List<@Composable () -> Unit>>
     if (rows.isEmpty()) Text("مفيش بيانات لسه", Modifier.padding(16.dp))
 }
 
-private fun cell(text: String): @Composable () -> Unit = { Text(text, fontSize = 13.sp) }
+fun cell(text: String): @Composable () -> Unit = { Text(text, fontSize = 13.sp) }
 
 @Composable
 fun ManagerCustomers(customers: List<DocumentSnapshot>, staff: List<DocumentSnapshot>,
