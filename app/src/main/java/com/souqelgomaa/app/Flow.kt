@@ -212,7 +212,7 @@ fun AssignCourier(o: DocumentSnapshot, couriers: List<DocumentSnapshot>) {
 @Composable
 fun RestaurantOwners(store: com.google.firebase.firestore.FirebaseFirestore) {
     val c = LocalContext.current
-    val restaurants = liveDocs("ro") { store.collection("restaurants") }
+    val restaurants = liveDocs("ro") { store.collection("restaurants") }.filter { it.text("type") != "market" }
     val merchants = liveDocs("rm") { store.collection("staff") }
         .filter { it.text("role") == "merchant" && it.text("status") == "approved" && it.text("business") == "restaurant" }
     Text("🔗 ربط المطاعم بأصحابها", style = MaterialTheme.typography.titleLarge)
