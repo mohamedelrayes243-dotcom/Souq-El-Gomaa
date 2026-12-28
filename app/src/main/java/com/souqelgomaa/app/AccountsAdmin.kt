@@ -103,22 +103,19 @@ fun AccountsAdmin(db: FirebaseFirestore) {
             else -> staff.filter { it.text("role") == "merchant" && it.text("business") == (if (store) role else "") }
         }
         Text("الحسابات (${rows.size})", fontSize = 18.sp, color = Green)
-        Row(Modifier.fillMaxWidth().background(Green, RoundedCornerShape(10.dp)).padding(8.dp)) {
-            Text("الاسم", Modifier.weight(1f), color = Color.White)
-            Text("الموبايل", Modifier.weight(1f), color = Color.White)
-            Text("الحالة", color = Color.White)
-        }
-        rows.forEach { d ->
-            val on = d.text("status") == "approved"
-            SoftCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(d.text("storeName").ifEmpty { d.text("name") }, Modifier.weight(1f))
-                    Text(d.text("phone"), Modifier.weight(1f))
-                    Switch(on, { d.reference.update("status", if (it) "approved" else "stopped").addOnFailureListener(::fail) })
+        Table(listOf("الاسم" to 120.dp, "المتجر" to 130.dp, "الموبايل" to 120.dp, "العنوان" to 140.dp, "الحالة" to 120.dp, "مسح" to 110.dp),
+            rows.map { d ->
+                val on = d.text("status") == "approved"
+                val state: @Composable () -> Unit = {
+                    Column {
+                        Switch(on, { d.reference.update("status", if (it) "approved" else "stopped").addOnFailureListener(::fail) })
+                        Text(if (on) "شغال" else "موقوف", color = if (on) Green else Color(0xFFD32F2F), fontSize = 12.sp)
+                    }
                 }
-                Text(if (on) "شغال" else "موقوف", color = if (on) Green else Color(0xFFD32F2F), fontSize = 12.sp)
-                ConfirmButton("🗑️ مسح الحساب", "تمسح حساب ${d.text("name")}؟") { d.reference.delete().addOnFailureListener(::fail) }
-            }
-        }
+                val delete: @Composable () -> Unit = {
+                    ConfirmButton("🗑️ مسح", "تمسح حساب ${d.text("name")}؟") { d.reference.delete().addOnFailureListener(::fail) }
+                }
+                listOf(cell(d.text("name")), cell(d.text("storeName")), cell(d.text("phone")), cell(d.text("address")), state, delete)
+            })
     }
 }
