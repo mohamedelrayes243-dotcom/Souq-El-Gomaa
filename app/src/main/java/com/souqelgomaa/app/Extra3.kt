@@ -1,5 +1,7 @@
 package com.souqelgomaa.app
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -53,11 +55,23 @@ fun TruckIcon(tint: Color) = Canvas(Modifier.size(36.dp)) {
 @Composable
 fun TallBanners(go: (String) -> Unit) {
     val list = (1..6).filter { Config.shows("tall$it") && !Config.texts["tall${it}Image"].isNullOrBlank() }
-    androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(list.size) { i ->
-            val n = list[i]
-            AsyncImage(Config.texts["tall${n}Image"], null, Modifier.width(220.dp).aspectRatio(0.65f)
-                .clickable { go(Config.texts["tall${n}Link"] ?: "all") }, contentScale = ContentScale.Crop)
+    if (list.isEmpty()) return
+    val state = androidx.compose.foundation.lazy.rememberLazyListState()
+    val loop = list.size >= 3
+    LaunchedEffect(list.size) {
+        while (loop) {
+            kotlinx.coroutines.delay(3000)
+            state.animateScrollToItem(state.firstVisibleItemIndex + 1)
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
+        val width = (maxWidth - 12.dp) / 3
+        androidx.compose.foundation.lazy.LazyRow(state = state, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(if (loop) list.size * 1000 else list.size) { i ->
+                val n = list[i % list.size]
+                AsyncImage(Config.texts["tall${n}Image"], null, Modifier.width(width).aspectRatio(0.5f)
+                    .clip(RoundedCornerShape(12.dp)).clickable { go(Config.texts["tall${n}Link"] ?: "all") }, contentScale = ContentScale.Crop)
+            }
         }
     }
 }
