@@ -208,8 +208,13 @@ class MainActivity : ComponentActivity() {
                   Box(Modifier.fillMaxSize()) {
                     var splash by remember { mutableStateOf(true) }
                     var progress by remember { mutableStateOf(0f) }
-                    LaunchedEffect(Unit) { for (i in 1..100) { kotlinx.coroutines.delay(50); progress = i / 100f }; splash = false }
-                    if (splash) Splash(progress) else App()
+                    val online = rememberOnline()
+                    LaunchedEffect(Unit) {
+                        var i = 0
+                        while (i < 100) { kotlinx.coroutines.delay(50); if (online.value) progress = ++i / 100f }
+                        splash = false
+                    }
+                    if (splash) Splash(progress, online.value) else App()
                     if (!splash && userRole == "customer" && Config.shows("ai")) AssistantBubble()
                     if (!splash && userRole == "customer" && !isSupport && Config.shows("chat")) SupportBubble()
                   }
