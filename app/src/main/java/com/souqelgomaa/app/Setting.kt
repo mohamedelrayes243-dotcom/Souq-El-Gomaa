@@ -1,5 +1,8 @@
 package com.souqelgomaa.app
 
+import androidx.compose.foundation.background
+import androidx.compose.material3.Text
+import androidx.compose.material3.CircularProgressIndicator
 import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -56,12 +59,17 @@ fun ThemeButton() {
 
 // الافتتاحية: صورة طولية وسلة بتتحرك مع التحميل
 @Composable
-fun Splash(progress: Float) {
+fun Splash(progress: Float, online: Boolean = true) {
     Box(Modifier.fillMaxSize().background(Color(0xFF0B5D3B)), Alignment.BottomCenter) {
         AsyncImage(Images.splash, Config.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         BoxWithConstraints(Modifier.navigationBarsPadding().padding(32.dp).fillMaxWidth()) {
             val move = (maxWidth - 36.dp) * progress
-            Column {
+            if (!online) Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                CircularProgressIndicator(color = Gold, trackColor = Color.White)
+                Text("حاول الاتصال بالإنترنت", Modifier.background(Color.White.copy(alpha = 0.95f), RoundedCornerShape(50))
+                    .padding(horizontal = 28.dp, vertical = 14.dp), color = Color(0xFF0B3D2E), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            } else Column {
                 Icon(Icons.Filled.ShoppingCart, null, Modifier.offset(x = move).size(36.dp)
                     .scale(-1f, 1f), tint = Color.White)
                 LinearProgressIndicator(progress = { progress }, color = Gold, modifier = Modifier.fillMaxWidth())
