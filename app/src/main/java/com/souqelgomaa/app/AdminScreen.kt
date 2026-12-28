@@ -255,11 +255,13 @@ fun AdminScreen() {
         val badges = mapOf(1 to pending("orders"), 6 to requests.size, 11 to pending("couriers"), 16 to pending("staff"),
             18 to support.size, 14 to fromStore("restaurant"), 20 to fromStore("market"))
         val tabs = listOf("الرئيسية", "الطلبات", "المنتجات", "العملاء", "الإشعارات", "إضافة منتج", "طلبات التجار",
-                "الأقسام", "الخصومات", "الإعلانات", "التصميم", "🛵 المناديب", "الشات", "الأكثر مبيعًا", "المطاعم", "الحسابات", "🏪 التجار", "🗄️ الأوردرات القديمة", "🎧 خدمة العملاء", "⭐ التقييمات", "🛒 السوبر ماركت", "🎯 بنر العروض", "👥 الحسابات والأدوار", "🗺️ تعديل المناطق")
+                "الأقسام", "الخصومات", "الإعلانات", "التصميم", "🛵 المناديب", "الشات", "الأكثر مبيعًا", "المطاعم", "💰 كشف الحسابات", "🏪 التجار", "🗄️ الأوردرات القديمة", "🎧 خدمة العملاء", "⭐ التقييمات", "🛒 السوبر ماركت", "🎯 بنر العروض", "➕ إنشاء حسابات العاملين", "🗺️ تعديل المناطق")
         TextButton({ menu = !menu }) { Text((if (menu) "▲ " else "▼ ") + "أقسام لوحة التحكم — ${tabs.getOrElse(tab) { "" }}") }
         if (menu) Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()).padding(horizontal = 6.dp)) {
-            listOf("💰 البيع والحسابات" to listOf(0, 1, 13, 15, 17), "📦 المنتجات والمتاجر" to listOf(2, 5, 7, 8, 14, 20),
-                "👥 الناس" to listOf(22, 3, 16, 6, 11, 23), "💬 التواصل" to listOf(4, 12, 18, 19), "🎨 شكل التطبيق" to listOf(21, 10, 9)).forEach { (group, ids) ->
+            listOf("👷 حسابات العاملين" to listOf(22), "🏪 المتاجر والتجار" to listOf(16, 14, 20, 6),
+                "📦 المنتجات" to listOf(2, 5, 7, 8), "🛒 الطلبات والتوصيل" to listOf(1, 17, 11, 23),
+                "💰 التقارير والفلوس" to listOf(0, 15, 13), "👥 العملاء والتواصل" to listOf(3, 4, 12, 18, 19),
+                "🎨 شكل التطبيق" to listOf(21, 10, 9)).forEach { (group, ids) ->
             Text(group, Modifier.padding(top = 8.dp, bottom = 2.dp), fontSize = 16.sp, color = Green)
             ids.chunked(3).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -475,16 +477,17 @@ fun AdminScreen() {
                 8 -> item { ManagerDiscounts(products.filter { matches(adminQ, it.text("name")) }.sortedBy { it.text("name") }) }
                 9 -> item { ManagerAds(auth, db) }
                 11 -> item {
-                    CreateCourier()
                     CourierTable(data["couriers"].orEmpty().filter { matches(adminQ, it.text("name")) }.sortedBy { it.text("name") }, orders, ::fail)
                     CourierAreas(data["couriers"].orEmpty())
                 }
                 16 -> item {
                     val shop = data["staff"].orEmpty().find { it.id == report }
-                    if (shop != null) StoreReport(shop, db) { report = null }
+                    var accounts by remember(report) { mutableStateOf(false) }
+                    if (shop != null && accounts) StoreReport(shop, db) { accounts = false }
+                    else if (shop != null) StoreControl(shop, products.filter { it.text("merchantId") == shop.id }, orders,
+                        { accounts = true }, { report = null })
                     else Column {
                         MerchantTable(data["staff"].orEmpty().sortedBy { it.text("storeName").ifEmpty { it.text("name") } }, products, orders, q, ::fail) { report = it }
-                        CreateMerchant()
                     }
                 }
                 13 -> item { BestSellers(orders, data["staff"].orEmpty(), products) }
