@@ -101,26 +101,7 @@ private fun Gate(role: String, title: String, login: () -> Unit, content: @Compo
         if (uri != null) runCatching { imageData(c, uri) }.onSuccess { photo = it }.onFailure { c.toast("تعذر قراءة الصورة") }
     }
     when {
-        !d.exists() -> Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("طلب انضمام: $title")
-            Field(name, "الاسم") { name = it }
-            Field(phone, "الموبايل") { phone = it }
-            if (role == "merchant") {
-                Field(store, "اسم المتجر / المطعم") { store = it }
-                Field(kind, "نوع المنتجات") { kind = it }
-                LocationButton(place) { place = it }
-                Big(if (photo.isEmpty()) "📷 صورة المتجر" else "✅ تم اختيار الصورة") { pickPhoto.launch("image/*") }
-            }
-            Big("إرسال للمدير") {
-                if (name.trim().length < 2 || phone.trim().length < 8 ||
-                    (role == "merchant" && (store.isBlank() || kind.isBlank() || place.isBlank() || photo.isEmpty()))) c.toast("كمّل البيانات")
-                else db.collection("staff").document(uid).set(mapOf("role" to role, "name" to name.trim(),
-                    "phone" to phone.trim(), "storeName" to store.trim(), "productKind" to kind.trim(),
-                    "location" to place, "storeImage" to photo, "email" to (auth.currentUser?.email ?: ""), "status" to "pending",
-                    "createdAt" to FieldValue.serverTimestamp()))
-                    .addOnFailureListener { c.toast("تعذر الإرسال: ${it.message}") }
-            }
-        }
+        !d.exists() -> Text("حساب ال$title بيتعمل من المدير بس. كلّم الإدارة وسجّل دخول بالرقم وكلمة المرور.", Modifier.padding(24.dp))
         d.text("role") != role -> Text("الحساب ده مسجل بدور تاني", Modifier.padding(24.dp))
         d.text("status") == "pending" -> Text("⏳ طلبك مستني موافقة المدير", Modifier.padding(24.dp))
         d.text("status") != "approved" -> Text("الحساب مرفوض أو موقوف", Modifier.padding(24.dp))
