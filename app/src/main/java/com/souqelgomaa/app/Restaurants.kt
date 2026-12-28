@@ -1,6 +1,12 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package com.souqelgomaa.app
 
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.lazy.grid.items
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -50,14 +56,10 @@ fun AdminRestaurants(auth: FirebaseAuth, db: FirebaseFirestore, market: Boolean 
     var newName by remember { mutableStateOf("") }
     var newAddress by remember { mutableStateOf("") }
     fun fail(e: Exception) = c.toast("تعذر: ${e.message}")
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Field(newName, "اسم $kind الجديد") { newName = it }
-        Field(newAddress, "العنوان") { newAddress = it }
-        Big("➕ إضافة $kind") {
-            if (newName.isNotBlank()) db.collection("restaurants").add(mapOf("name" to newName.trim(),
-                "address" to newAddress.trim(), "active" to true, "type" to if (market) "market" else "food"))
-                .addOnSuccessListener { chosen = it.id; newName = ""; newAddress = "" }.addOnFailureListener(::fail)
-        }
+    var editing by remember { mutableStateOf("") }
+    var remove by remember { mutableStateOf("") }
+    val shown = all.filter { matches(adminQ, it.text("name")) }.sortedBy { it.text("name") }
+    Column(Modifier.padding(horizontal = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (!market && all.isEmpty()) Big("إضافة 10 مطاعم تجريبية") {
             val batch = db.batch()
             DEMO.entries.forEachIndexed { i, (name, items) ->
@@ -81,10 +83,54 @@ fun AdminRestaurants(auth: FirebaseAuth, db: FirebaseFirestore, market: Boolean 
             batch.commit().addOnSuccessListener { c.toast("اتضاف") }.addOnFailureListener(::fail)
         }
         Row(Modifier.horizontalScroll(rememberScrollState())) {
-            all.filter { matches(adminQ, it.text("name")) }.sortedBy { it.text("name") }.forEach { r -> FilterChip(chosen == r.id, { chosen = r.id }, { Text(r.text("name")) }, Modifier.padding(3.dp)) }
+            shown.forEach { r -> FilterChip(chosen == r.id, { chosen = if (chosen == r.id) "" else r.id }, { Text(r.text("name")) }, Modifier.padding(3.dp)) }
         }
-        val current = all.find { it.id == chosen }
-        if (current != null) key(current.id) { RestaurantEditor(current, auth, db, scope) }
+        shown.forEach { r ->
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (r.text("image").isNotEmpty()) coil.compose.AsyncImage(r.text("image"), null, Modifier.size(36.dp))
+                    else Text(if (market) "🛒" else "🍽️", fontSize = 26.sp)
+                    Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                        Text(r.text("name"), fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(r.text("about").ifEmpty { r.text("address") }, fontSize = 11.sp, color = Color.Gray, maxLines = 1)
+                    }
+                    Act("📦 المنتجات", Green) { chosen = if (chosen == r.id) "" else r.id }
+                    Act("✏️ تعديل", Green) { editing = r.id }
+                    Act("🗑️ حذف", Color(0xFFD32F2F)) { remove = r.id }
+                }
+            }
+            if (chosen == r.id) key(r.id) { RestaurantEditor(r, auth, db, scope) }
+        }
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("🏪 إضافة ${if (market) "سوبر ماركت" else "مطعم"} جديد", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Field(newName, "💳 اسم $kind الجديد") { newName = it }
+                Field(newAddress, "📍 العنوان") { newAddress = it }
+                Button({
+                    if (newName.isBlank()) c.toast("اكتب الاسم") else db.collection("restaurants").add(mapOf("name" to newName.trim(),
+                        "address" to newAddress.trim(), "active" to true, "type" to if (market) "market" else "food"))
+                        .addOnSuccessListener { newName = ""; newAddress = "" }.addOnFailureListener(::fail)
+                }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Color.White)) { Text("➕ إضافة $kind") }
+            }
+        }
+    }
+    all.find { it.id == remove }?.let { r ->
+        AlertDialog(onDismissRequest = { remove = "" }, title = { Text("تمسح ${r.text("name")}؟") },
+            confirmButton = { TextButton({ remove = ""; r.reference.delete().addOnFailureListener(::fail) }) { Text("مسح") } },
+            dismissButton = { TextButton({ remove = "" }) { Text("إلغاء") } })
+    }
+    all.find { it.id == editing }?.let { r ->
+        var name by remember(r.id) { mutableStateOf(r.text("name")) }
+        var address by remember(r.id) { mutableStateOf(r.text("address")) }
+        var about by remember(r.id) { mutableStateOf(r.text("about")) }
+        AlertDialog(onDismissRequest = { editing = "" }, title = { Text("تعديل $kind") },
+            text = { Column { Field(name, "الاسم") { name = it }; Field(address, "العنوان") { address = it }; Field(about, "الوصف (مثلاً فول وطعمية)") { about = it } } },
+            confirmButton = { TextButton({
+                if (name.isNotBlank()) r.reference.update("name", name.trim(), "address", address.trim(), "about", about.trim())
+                    .addOnSuccessListener { editing = "" }.addOnFailureListener(::fail)
+            }) { Text("حفظ") } },
+            dismissButton = { TextButton({ editing = "" }) { Text("إلغاء") } })
     }
 }
 
@@ -217,3 +263,7 @@ private fun RestaurantEditor(r: DocumentSnapshot, auth: FirebaseAuth, db: Fireba
         }
     }
 }
+@Composable
+private fun Act(label: String, ink: Color, onClick: () -> Unit) =
+    Text(label, Modifier.padding(start = 4.dp).border(1.dp, ink, RoundedCornerShape(10.dp)).clickable { onClick() }
+        .padding(horizontal = 7.dp, vertical = 6.dp), color = ink, fontSize = 11.sp)
