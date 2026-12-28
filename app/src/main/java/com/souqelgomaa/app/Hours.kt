@@ -64,8 +64,9 @@ object Shops {
     private fun key(p: Product) = p.extra["restaurantId"].orEmpty().ifEmpty { p.merchantId }
     fun id(p: Product) = key(p)
     fun name(p: Product) = places[key(p)]?.text("name")?.ifEmpty { null }
-        ?: hours[key(p)]?.text("name")?.ifEmpty { null }
-        ?: p.extra["merchantName"].orEmpty().ifEmpty { "سوق الجمعة" }
+        ?: p.extra["merchantName"].orEmpty().ifEmpty { null }
+        ?: hours[p.merchantId]?.text("name")?.ifEmpty { null }
+        ?: "سوق الجمعة"
     fun status(p: Product): Boolean? = if (places[key(p)]?.getBoolean("open") == false) false else openNow(key(p))
 }
 
