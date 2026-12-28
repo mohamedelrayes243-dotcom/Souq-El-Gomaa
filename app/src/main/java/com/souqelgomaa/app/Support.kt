@@ -421,26 +421,7 @@ fun SupportAdmin() {
         else {
             val agents = liveDocs("agents") { db.collection("support_agents") }
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("➕ حساب خدمة عملاء جديد", fontSize = 18.sp)
-                        Field(name, "الاسم") { name = it }
-                        Field(phone, "رقم الموبايل") { phone = it }
-                        Secret(pass, "كلمة المرور (6 على الأقل)") { pass = it }
-                        Big(if (busy) "جاري الحفظ..." else "إنشاء الحساب") {
-                            if (busy) return@Big
-                            if (name.trim().length < 2 || phone.length < 8 || pass.length < 6) c.toast("كمّل البيانات")
-                            else {
-                                busy = true
-                                createStaffAccount(c, "support", phone, pass, "support_agents", mapOf("name" to name.trim(),
-                                    "phone" to phone.trim(), "status" to "approved", "createdAt" to FieldValue.serverTimestamp())) { ok ->
-                                    busy = false
-                                    if (ok) { name = ""; phone = ""; pass = "" }
-                                }
-                            }
-                        }
-                    }
-                }
+                item { Text("إضافة حساب جديد من قسم «➕ إنشاء حسابات العاملين»") }
                 items(agents, key = { it.id }) { a ->
                     val on = a.text("status") == "approved"
                     Card(Modifier.fillMaxWidth()) {
