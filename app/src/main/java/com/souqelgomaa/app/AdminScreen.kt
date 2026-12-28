@@ -284,6 +284,16 @@ fun AdminScreen() {
             "الموافقة على طلبات التجار", "أقسام المنتجات", "خصومات المنتجات", "الإعلانات", "تعديل شكل وكلام وصور التطبيق", "المناديب",
             "محادثات العملاء", "المنتجات الأكثر مبيعاً", "المطاعم ومنتجاتها", "الحسابات", "التجار", "الطلبات القديمة", "الرد على العملاء",
             "تقييمات العملاء", "السوبر ماركت ومنتجاته", "صور البنر الرئيسي ومدتها وكل صورة بتفتح إيه", "إنشاء وإيقاف ومسح حسابات التاجر والمندوب وخدمة العملاء والمطعم والسوبر ماركت", "إضافة ومسح مناطق التوصيل").getOrElse(tab) { "" }, Modifier.padding(horizontal = 12.dp), fontSize = 12.sp)
+        // اسم متجر كل تاجر بيتكتب على منتجاته عشان يظهر للعميل
+        LaunchedEffect(data["staff"], products) {
+            val names = data["staff"].orEmpty().associate { it.id to it.text("storeName").ifEmpty { it.text("name") } }
+            val old = products.filter { val n = names[it.text("merchantId")].orEmpty(); n.isNotEmpty() && it.text("merchantName") != n }
+            if (old.isNotEmpty()) {
+                val batch = db.batch()
+                old.take(400).forEach { batch.update(it.reference, "merchantName", names.getValue(it.text("merchantId"))) }
+                batch.commit()
+            }
+        }
         LaunchedEffect(tab) { adminQ = ""; q = "" }
         val rest = liveDocs("adminRest") { db.collection("restaurants") }
         val names = when (tab) {
@@ -469,7 +479,7 @@ fun AdminScreen() {
                     if (r.text("type") == "homeoffer") HomeOfferRequest(r, auth, db) else Request(r, auth, db) }
                 15 -> item { AccountingAdmin(db) }
                 7 -> item { SouqCategories(auth, db) }
-                14 -> item { Column { RestaurantOwners(db); AdminRestaurants(auth, db) } }
+                14 -> item { Column { AdminRestaurants(auth, db) } }
                 20 -> item { AdminRestaurants(auth, db, true) }
                 21 -> item { BannerAdmin(auth, db) }
                 22 -> item { AccountsAdmin(db) }
