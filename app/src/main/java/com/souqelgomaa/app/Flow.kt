@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package com.souqelgomaa.app
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -24,7 +25,8 @@ fun notifyUser(userId: String, title: String, body: String) {
 fun areaList(): List<String> {
     val docs = liveDocs("areas") { db.collection("settings") }
     val saved = (docs.find { it.id == "areas" }?.get("list") as? List<*>).orEmpty().map { it.toString() }
-    return (SHARQIA + saved).distinct()
+    val removed = (docs.find { it.id == "areas" }?.get("removed") as? List<*>).orEmpty().map { it.toString() }.toSet()
+    return (SHARQIA + saved).distinct().filter { it !in removed }
 }
 
 @Composable
@@ -135,32 +137,58 @@ fun Pickups(o: DocumentSnapshot) {
     }
 }
 
-// للمدير: تحديد مناطق كل مندوب
+// للمدير: جدول مناطق كل مندوب
 @Composable
 fun CourierAreas(couriers: List<DocumentSnapshot>) {
     val c = LocalContext.current
     val areas = areaList()
-    var new by remember { mutableStateOf("") }
-    fun fail(e: Exception) = c.toast("تعذر: ${e.message}")
-    Text("🗺️ مناطق المناديب", style = MaterialTheme.typography.titleLarge)
-    Field(new, "إضافة قرية أو منطقة") { new = it }
-    Big("إضافة المنطقة") {
-        if (new.isNotBlank()) (couriers.firstOrNull()?.reference?.firestore ?: db).collection("settings").document("areas")
-            .set(mapOf("list" to FieldValue.arrayUnion(new.trim())), SetOptions.merge())
-            .addOnSuccessListener { new = "" }.addOnFailureListener(::fail)
+    fun change(k: DocumentSnapshot, value: FieldValue) {
+        k.reference.update("areas", value).addOnFailureListener { c.toast("تعذر: ${it.message}") }
     }
-    couriers.forEach { k ->
-        Text("🛵 ${k.text("name")}")
-        val mine = (k.get("areas") as? List<*>).orEmpty()
-        Row(Modifier.horizontalScroll(rememberScrollState())) {
-            areas.forEach { a ->
-                FilterChip(a in mine, {
-                    // كل مندوب مناطقه مستقلة، والمنطقة ممكن يكون فيها أكتر من مندوب
-                    k.reference.update("areas", if (a in mine) FieldValue.arrayRemove(a) else FieldValue.arrayUnion(a))
-                        .addOnFailureListener(::fail)
-                }, { Text(a) }, Modifier.padding(2.dp))
+    Text("🗺️ مناطق المناديب", style = MaterialTheme.typography.titleLarge)
+    Table(listOf("المندوب" to 120.dp, "المناطق (دوس ✕ للإزالة)" to 220.dp, "إضافة" to 130.dp), couriers.map { k ->
+        val mine = (k.get("areas") as? List<*>).orEmpty().map { it.toString() }
+        val chips: @Composable () -> Unit = {
+            Column { mine.forEach { a -> InputChip(false, { change(k, FieldValue.arrayRemove(a)) }, { Text("$a  ✕") }) } }
+        }
+        val add: @Composable () -> Unit = {
+            var open by remember { mutableStateOf(false) }
+            Box {
+                TextButton({ open = true }) { Text("➕ منطقة") }
+                DropdownMenu(open, { open = false }, Modifier.heightIn(max = 320.dp)) {
+                    areas.filter { it !in mine }.forEach { a -> DropdownMenuItem({ Text(a) }, { open = false; change(k, FieldValue.arrayUnion(a)) }) }
+                }
             }
         }
+        listOf(cell(k.text("name")), chips, add)
+    })
+}
+
+// للمدير: إضافة ومسح المناطق اللي بتظهر للعميل وقت الشراء
+@Composable
+fun AreasAdmin(store: com.google.firebase.firestore.FirebaseFirestore, couriers: List<DocumentSnapshot>) {
+    val c = LocalContext.current
+    var new by remember { mutableStateOf("") }
+    val doc = store.collection("settings").document("areas")
+    fun fail(e: Exception) = c.toast("تعذر: ${e.message}")
+    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Field(new, "اسم المنطقة الجديدة") { new = it }
+        Big("➕ إضافة المنطقة") {
+            val name = new.trim()
+            if (name.isNotEmpty()) doc.set(mapOf("list" to FieldValue.arrayUnion(name), "removed" to FieldValue.arrayRemove(name)), SetOptions.merge())
+                .addOnSuccessListener { new = "" }.addOnFailureListener(::fail)
+        }
+        Table(listOf("المنطقة" to 150.dp, "المناديب" to 100.dp, "مسح" to 110.dp), areaList().map { a ->
+            val using = couriers.filter { a in (it.get("areas") as? List<*>).orEmpty() }
+            val delete: @Composable () -> Unit = {
+                ConfirmButton("🗑️ مسح", "تمسح منطقة $a؟") {
+                    doc.set(mapOf("list" to FieldValue.arrayRemove(a), "removed" to FieldValue.arrayUnion(a)), SetOptions.merge())
+                        .addOnSuccessListener { using.forEach { it.reference.update("areas", FieldValue.arrayRemove(a)) } }
+                        .addOnFailureListener(::fail)
+                }
+            }
+            listOf(cell(a), cell("${using.size}"), delete)
+        })
     }
 }
 
