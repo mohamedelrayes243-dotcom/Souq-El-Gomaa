@@ -61,7 +61,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.*
-import coil.compose.AsyncImage
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.auth.FirebaseAuth
@@ -139,19 +138,61 @@ object Store {
         }
         Config.start()
         Shops.start()
+        watchUser()
         db.collection("categories").whereEqualTo("active", true).addSnapshotListener { s, _ ->
             if (s != null) categories = s.documents.sortedBy { it.num("order") }.map { Category(it.id, it.text("name"), it.text("icon"), it.text("parentId"), it.text("image")) }
         }
     }
+    private var reg: com.google.firebase.firestore.ListenerRegistration? = null
+    private var okCart = mapOf<String, Int>()
+    private var okFavs = setOf<String>()
+    private fun userDoc(uid: String) = db.collection("user_data").document(uid)
+    private fun persist() = prefs.edit().putString("cart", cart.entries.joinToString(";") { "${it.key}=${it.value}" })
+        .putStringSet("favs", favs).apply()
+
+    private fun watchUser() = auth.addAuthStateListener { a ->
+        reg?.remove(); reg = null
+        val uid = a.currentUser?.uid ?: return@addAuthStateListener
+        reg = userDoc(uid).addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { d, _ ->
+            if (d == null || d.metadata.isFromCache || d.metadata.hasPendingWrites()) return@addSnapshotListener
+            val c = (d.get("cart") as? Map<*, *>).orEmpty().entries.associate { "${it.key}" to ((it.value as? Number)?.toInt() ?: 1) }
+            val f = (d.get("favs") as? List<*>).orEmpty().filterIsInstance<String>().toSet()
+            okCart = c; okFavs = f
+            val owner = prefs.getString("owner", "")
+            if (owner == uid) { cart = c; favs = f; persist() }
+            else {
+                // أول مزامنة على الموبايل ده: ندمج سلة الزائر، ومانخلطش حسابين
+                cart = if (owner == "") c + cart else c
+                favs = if (owner == "") f + favs else f
+                prefs.edit().putString("owner", uid).apply()
+                persist(); push()
+            }
+        }
+    }
+
+    // الشاشة بتتحدث فوراً، ولو السيرفر رفض لسبب مؤقت نرجّع آخر نسخة مؤكدة
+    private fun push() {
+        val uid = auth.currentUser?.uid ?: return
+        if (prefs.getString("owner", "") != uid) return
+        val c = cart; val f = favs
+        userDoc(uid).set(mapOf("cart" to c, "favs" to f.toList()))
+            .addOnSuccessListener { okCart = c; okFavs = f }
+            .addOnFailureListener { e ->
+                val denied = (e as? com.google.firebase.firestore.FirebaseFirestoreException)?.code ==
+                    com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED
+                if (!denied && auth.currentUser?.uid == uid) { cart = okCart; favs = okFavs; persist(); Haptic.error() }
+            }
+    }
+
     fun qty(id: String, n: Int) {
         if (n > 0) Haptic.tap()
         cart = if (n <= 0) cart - id else if (id in cart || cart.size < 30) cart + (id to minOf(n, 50)) else cart
-        prefs.edit().putString("cart", cart.entries.joinToString(";") { "${it.key}=${it.value}" }).apply()
+        persist(); push()
     }
     fun fav(id: String) {
         Haptic.tap()
         favs = if (id in favs) favs - id else favs + id
-        prefs.edit().putStringSet("favs", favs).apply()
+        persist(); push()
     }
     fun lines() = cart.mapNotNull { (key, n) ->
         products.find { it.id == key.substringBefore("#") }?.let { p ->
@@ -300,7 +341,7 @@ fun App() {
                         "cart" to Icons.Filled.ShoppingCart, "settings" to Icons.Filled.Person, "orders" to Icons.Filled.DateRange)[r]
                     val count = if (r == "cart") Store.cart.size else if (r == "favs") Store.favs.size else panelCount(r)
                     NavigationBarItem(selected = route == r, onClick = { Haptic.tap(); go(r) }, label = { Text(label, fontSize = 10.sp, maxLines = 1) },
-                        icon = { BadgedBox(badge = { if (count > 0) Badge { Text("$count") } }) {
+                        icon = { BadgedBox(modifier = Modifier.countBounce(count, route == r), badge = { if (count > 0) Badge { Text("$count") } }) {
                             if (vector != null && custom.isBlank()) Icon(vector, label) else Text(custom.ifBlank { baseIcon }, fontSize = 22.sp)
                         } })
                 }
@@ -518,9 +559,7 @@ fun Inbox(collection: String, openPanel: (() -> Unit)? = null) {
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFD600), contentColor = Color(0xFF10233F))) {
             Text("✓ تحديد الكل كمقروء", fontWeight = FontWeight.Bold)
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            listOf("", "طلبات", "عروض", "أخرى").forEach { k -> FilterChip(filter == k, { filter = k }, { Text(k.ifEmpty { "الكل" }) }) }
-        }
+        SheetPicker("التصنيف", listOf("طلبات", "عروض", "أخرى"), filter) { filter = it }
         list.filter { filter.isEmpty() || kind(it) == filter }.forEach { d ->
             val time = d.getTimestamp("createdAt")?.toDate()
             Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
