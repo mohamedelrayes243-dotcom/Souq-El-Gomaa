@@ -58,7 +58,12 @@ fun orderDetails(order: Map<String, Any?>, area: String): String {
 }
 
 // يحدد مندوب المنطقة، ويسجل الأوردر، ويبلغ المندوب والتجار
+var orderSending = false
+    private set
+
 fun sendOrder(order: Map<String, Any?>, area: String, merchants: List<String>, ok: () -> Unit, fail: () -> Unit) {
+    if (orderSending) return
+    orderSending = true
     fun save(courier: DocumentSnapshot?) {
         val data = order.toMutableMap()
         data["area"] = area
@@ -78,8 +83,9 @@ fun sendOrder(order: Map<String, Any?>, area: String, merchants: List<String>, o
             if (courier != null) notifyUser(courier.id, "🔴 أوردر جديد", details)
             else notifyUser(ADMIN_ID, "⚠️ مفيش مندوب للمنطقة", "$area — حدد مندوب للطلب ${order["code"]}")
             merchants.forEach { notifyUser(it, "🔴 أوردر جديد", details) }
+            orderSending = false
             ok()
-        }.addOnFailureListener { fail() }
+        }.addOnFailureListener { orderSending = false; fail() }
     }
     if (area.isEmpty()) { save(null); return }
     db.collection("couriers").whereArrayContains("areas", area).get()
