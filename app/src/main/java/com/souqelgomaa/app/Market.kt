@@ -10,7 +10,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.background
-import coil.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.grid.items
@@ -84,9 +83,7 @@ fun MarketScreen(open: (String) -> Unit, food: Boolean = false) {
         val items = Store.products.filter { it.extra["restaurantId"] == current.id }
         Column {
             TextButton({ chosen = "" }) { Text("➡️ ${current.text("name")}") }
-            if (!food) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
-                (listOf("") + MARKET_SECTIONS).forEach { s -> FilterChip(section == s, { section = s }, { Text(s.ifEmpty { "الكل" }) }, Modifier.padding(3.dp)) }
-            }
+            if (!food) SheetPicker("القسم", MARKET_SECTIONS.toList(), section) { section = it }
             key(current.id, section) { ProductList(items.filter { section.isEmpty() || it.extra["section"] == section }, open, compact = true) }
         }
     }
