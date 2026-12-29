@@ -1,6 +1,12 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package com.souqelgomaa.app
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.ShoppingCart
@@ -75,7 +81,7 @@ var sheet by mutableStateOf<String?>(null)
 fun addToCart(p: Product) {
     // منتج له أحجام: العميل يختار الحجم الأول
     if (p.sizes.isNotEmpty() && "#" !in p.id) { sheet = "product:${p.id}"; return }
-    Store.qty(p.id, (Store.cart[p.id] ?: 0) + 1); sheet = "cart"
+    Store.qty(p.id, (Store.cart[p.id] ?: 0) + 1); Haptic.success(); sheet = "cart"
 }
 fun Context.view(url: String) = runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     .onFailure { toast("مفيش تطبيق يفتح الرابط") }
@@ -118,6 +124,7 @@ object Store {
     var categories by mutableStateOf(listOf<Category>())
     var cart by mutableStateOf(mapOf<String, Int>())
     var favs by mutableStateOf(setOf<String>())
+    var loaded by mutableStateOf(false)
     private lateinit var prefs: android.content.SharedPreferences
 
     fun start(c: Context) {
@@ -128,6 +135,7 @@ object Store {
             .associate { it.substringBefore("=") to it.substringAfter("=").toInt() }
         db.collection("products").whereEqualTo("active", true).addSnapshotListener { s, _ ->
             if (s != null) products = s.documents.map(::product)
+            loaded = true
         }
         Config.start()
         Shops.start()
@@ -136,10 +144,12 @@ object Store {
         }
     }
     fun qty(id: String, n: Int) {
+        if (n > 0) Haptic.tap()
         cart = if (n <= 0) cart - id else if (id in cart || cart.size < 30) cart + (id to minOf(n, 50)) else cart
         prefs.edit().putString("cart", cart.entries.joinToString(";") { "${it.key}=${it.value}" }).apply()
     }
     fun fav(id: String) {
+        Haptic.tap()
         favs = if (id in favs) favs - id else favs + id
         prefs.edit().putStringSet("favs", favs).apply()
     }
@@ -183,6 +193,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(statusBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
         if (showLastCrash(this)) return
         initFirebase(this)
@@ -201,6 +212,7 @@ class MainActivity : ComponentActivity() {
         runCatching { scheduleAlerts(this) }
         if (savedInstanceState == null) openFrom(intent)
         setContent {
+            Haptic.view = androidx.compose.ui.platform.LocalView.current
             val colors = if (dark) darkColorScheme(primary = Color(0xFF4FCB9F))
                          else lightColorScheme(primary = Green, background = Color(0xFFF4F7F5), surfaceVariant = Color.White, surfaceContainer = Color.White)
             MaterialTheme(colorScheme = colors) {
@@ -287,7 +299,7 @@ fun App() {
                     val vector = mapOf("home" to Icons.Filled.Home, "food" to Icons.Filled.List, "all" to Icons.Filled.Menu, "favs" to Icons.Filled.FavoriteBorder,
                         "cart" to Icons.Filled.ShoppingCart, "settings" to Icons.Filled.Person, "orders" to Icons.Filled.DateRange)[r]
                     val count = if (r == "cart") Store.cart.size else if (r == "favs") Store.favs.size else panelCount(r)
-                    NavigationBarItem(selected = route == r, onClick = { go(r) }, label = { Text(label, fontSize = 10.sp, maxLines = 1) },
+                    NavigationBarItem(selected = route == r, onClick = { Haptic.tap(); go(r) }, label = { Text(label, fontSize = 10.sp, maxLines = 1) },
                         icon = { BadgedBox(badge = { if (count > 0) Badge { Text("$count") } }) {
                             if (vector != null && custom.isBlank()) Icon(vector, label) else Text(custom.ifBlank { baseIcon }, fontSize = 22.sp)
                         } })
@@ -341,7 +353,9 @@ fun App() {
             if ((current == "admin_panel" && userRole != "admin") ||
                 (current == "support" && !isSupport && userRole != "admin")) nav.popBackStack("home", false)
         }
-        NavHost(nav, "home", Modifier.padding(pad)) {
+        NavHost(nav, "home", Modifier.padding(pad),
+            enterTransition = { fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) + slideInVertically { it / 24 } },
+            exitTransition = { fadeOut(spring(stiffness = Spring.StiffnessMedium)) }) {
             val open = { id: String -> sheet = "product:$id" }
             composable("home") { Home(open) { go(it) } }
             composable("cats") {
@@ -439,6 +453,7 @@ fun Header(back: (() -> Unit)?, go: (String) -> Unit, route: String) {
 
 @Composable
 fun Home(open: (String) -> Unit, go: (String) -> Unit) {
+    if (!Store.loaded) { SkeletonHome(); return }
     val c = LocalContext.current
     ProductList(Store.products.filter(::inStore).filter { p -> headerQuery.isNotBlank() && productMatches(headerQuery, p) ||
             Store.categories.any { it.id == p.category && headerQuery.isNotBlank() && it.name.contains(headerQuery.trim()) } },
@@ -558,7 +573,7 @@ fun Grid(list: List<Product>, open: (String) -> Unit, header: (@Composable () ->
                         textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough, fontSize = 12.sp)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton({ Store.fav(p.id) }) {
-                            Icon(if (p.id in Store.favs) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "المفضلة")
+                            Icon(if (p.id in Store.favs) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "المفضلة", Modifier.favBounce(p.id in Store.favs))
                         }
                         TextButton({ addToCart(p) }) { Text("أضف للسلة") }
                     }
@@ -571,13 +586,11 @@ fun Grid(list: List<Product>, open: (String) -> Unit, header: (@Composable () ->
 
 @Composable
 fun Popup(title: String, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    androidx.compose.ui.window.Dialog(onDismissRequest = close) {
+    ModalBottomSheet(onDismissRequest = close, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-            Card(Modifier.fillMaxWidth().heightIn(max = 640.dp), shape = RoundedCornerShape(28.dp)) {
-                PopupHeader(title, close)
-                Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
-            }
+            PopupHeader(title, close)
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp).imePadding(),
+                verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
         }
     }
 }
@@ -855,7 +868,9 @@ fun Checkout(done: () -> Unit) {
                 val lines = Store.lines()
                 if (user == null || lines.isEmpty() || f[0].length < 2 || f[1].length < 8 || f[3].length < 2 || f[4].length < 5 || area.isEmpty() ||
                     (pay != "استلام نقدي" && (proof.isEmpty() || target.isEmpty()))) {
-                    c.toast("كمّل البيانات")
+                    Haptic.error(); c.toast("كمّل البيانات")
+                } else if (orderSending) { c.toast("طلبك لسه بيتبعت، استنى")
+                } else if (!c.isOnline()) { Haptic.error(); c.toast("مفيش إنترنت، طلبك ماتبعتش. حاول تاني")
                 } else {
                     busy = true
                     sendOrder(mapOf(
@@ -870,8 +885,8 @@ fun Checkout(done: () -> Unit) {
                         "date" to java.text.DateFormat.getDateTimeInstance().format(Date()), "status" to "pending",
                         "createdAt" to FieldValue.serverTimestamp()
                     ), area, lines.map { owner(it.first) }.filter { it.isNotEmpty() }.distinct(),
-                        { lines.forEach { Store.qty(it.first.id, 0) }; c.toast("تم إرسال طلبك"); Store.coupon = null; done() },
-                        { busy = false; c.toast("تعذر إرسال الطلب") })
+                        { lines.forEach { Store.qty(it.first.id, 0) }; Haptic.success(); c.toast("تم إرسال طلبك"); Store.coupon = null; done() },
+                        { busy = false; Haptic.error(); c.toast("تعذر إرسال الطلب") })
                 }
             }
         }
@@ -883,11 +898,13 @@ fun Orders(shop: () -> Unit) {
     if (auth.currentUser == null) { Text("سجّل دخول من «حسابي» عشان تشوف طلباتك", Modifier.padding(24.dp)); return }
     var list by remember { mutableStateOf(listOf<DocumentSnapshot>()) }
     var q by remember { mutableStateOf("") }
+    var ready by remember { mutableStateOf(false) }
     DisposableEffect(Unit) {
         val l = db.collection("orders").whereEqualTo("userId", auth.currentUser?.uid)
-            .addSnapshotListener { s, _ -> if (s != null) list = s.documents.sortedByDescending { it.text("code") } }
+            .addSnapshotListener { s, _ -> if (s != null) list = s.documents.sortedByDescending { it.text("code") }; ready = true }
         onDispose { l.remove() }
     }
+    if (!ready) { SkeletonList(); return }
     if (list.isEmpty()) Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text("📦", fontSize = 56.sp)
         Text("لسه مفيش طلبات", Modifier.padding(12.dp))
