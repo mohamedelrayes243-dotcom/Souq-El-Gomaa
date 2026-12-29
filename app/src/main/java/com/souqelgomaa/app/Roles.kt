@@ -90,7 +90,7 @@ private fun Gate(role: String, title: String, login: () -> Unit, content: @Compo
         }
         onDispose { l.remove() }
     }
-    val d = doc ?: return Text("جاري التحميل...", Modifier.padding(24.dp))
+    val d = doc ?: return SkeletonList()
     var name by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     var store by remember { mutableStateOf("") }
