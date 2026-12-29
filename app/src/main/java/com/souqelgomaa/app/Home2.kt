@@ -141,7 +141,7 @@ fun CategoryTiles(go: (String) -> Unit) {
 @Composable
 fun DealCard(p: Product, open: (String) -> Unit, modifier: Modifier = Modifier.width(108.dp)) {
     val offer = p.sale < p.price && p.price > 0
-    Card(modifier.clickable { open(p.id) }, shape = RoundedCornerShape(14.dp),
+    Card(modifier.pressScale().clickable { open(p.id) }, shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Column(Modifier.padding(5.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Box(Modifier.fillMaxWidth().height(86.dp).clip(RoundedCornerShape(10.dp)).background(Color.White)) {
