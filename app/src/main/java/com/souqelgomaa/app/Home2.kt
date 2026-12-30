@@ -145,7 +145,8 @@ fun DealCard(p: Product, open: (String) -> Unit, modifier: Modifier = Modifier.w
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Column(Modifier.padding(5.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Box(Modifier.fillMaxWidth().height(86.dp).clip(RoundedCornerShape(10.dp)).background(Color.White)) {
-                AsyncImage(p.image, p.name, Modifier.fillMaxSize().padding(4.dp), contentScale = ContentScale.Fit)
+                ProductImage(p.image, p.name, Modifier.fillMaxSize().padding(4.dp), contentScale = ContentScale.Fit)
+                ProductBadges(p, Modifier.align(Alignment.TopStart))
                 if (offer) Text("-${Math.round((1 - p.sale / p.price) * 100)}%", Modifier.align(Alignment.TopEnd)
                     .clip(RoundedCornerShape(50)).background(Color(0xFFD32F2F)).padding(horizontal = 5.dp), color = Color.White, fontSize = 10.sp)
             }
@@ -223,7 +224,7 @@ fun NewArrivals(open: (String) -> Unit, go: (String) -> Unit) {
     LazyRow(contentPadding = PaddingValues(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(list, key = { it.id }) { p ->
             Card(Modifier.size(92.dp).clickable { open(p.id) }, shape = RoundedCornerShape(14.dp)) {
-                AsyncImage(p.image, p.name, Modifier.fillMaxSize().padding(6.dp), contentScale = ContentScale.Fit)
+                ProductImage(p.image, p.name, Modifier.fillMaxSize().padding(6.dp), contentScale = ContentScale.Fit)
             }
         }
     }
