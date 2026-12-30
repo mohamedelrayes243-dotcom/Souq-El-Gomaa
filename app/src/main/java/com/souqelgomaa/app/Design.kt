@@ -1,5 +1,7 @@
 package com.souqelgomaa.app
 
+import androidx.compose.material3.Text
+import androidx.compose.foundation.border
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -67,20 +69,26 @@ object Config {
 @Composable
 fun SouqSections(open: (String) -> Unit, go: (String) -> Unit) {
     Column {
+        val over = Config.texts["freeShipOver"].orEmpty()
+        if (over.isNotBlank()) Text("🚚  شحن مجاني للطلبات من $over ج.م",
+            Modifier.fillMaxWidth().padding(8.dp).border(1.dp, Green, RoundedCornerShape(14.dp))
+                .background(Green.copy(alpha = 0.1f), RoundedCornerShape(14.dp)).padding(12.dp),
+            color = Green, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         if (Config.shows("tiles")) AdTiles(open) { go(it) }
+        if ("banner" !in Config.hidden) HeroBanner(go)
+        if ("cats" !in Config.hidden) CategoryTiles(go)
+        if (Config.shows("products")) HomeProducts(open, go)
         Config.order.filter { it !in Config.hidden }.forEach { key ->
             when (key) {
                 "ads" -> HomeAds(open)
-                "offers" -> { TodayOffers(open, go); if (Config.shows("products")) HomeProducts(open, go) }
-                "banner" -> HeroBanner(go)
-                "cats" -> CategoryTiles(go)
+                "offers" -> TodayOffers(open, go)
                 "promos" -> PromoCards(go)
                 "banner2" -> LowerBanner { go("all") }
                 "offersbanner" -> coil.compose.AsyncImage(Images.offers, "عروض اليوم", Modifier.fillMaxWidth().padding(8.dp)
                     .aspectRatio(734f / 207f).clickable { go("list/offers") }, contentScale = ContentScale.Fit)
                 "tall1" -> TallBanners(go)
                 "food" -> Food { go("food") }
-                "products" -> if ("offers" in Config.hidden) HomeProducts(open, go) else Unit
             }
         }
     }
@@ -153,11 +161,25 @@ fun Stars(n: Int) = Text(if (n <= 0) "☆☆☆☆☆" else "★".repeat(n.coerc
 private fun HomeProducts(open: (String) -> Unit, go: (String) -> Unit) {
     val list = byDemand(Store.products.filter(::inStore), popularity())
     SectionTitle(Config.t("products", "المنتجات")) { go("all") }
-    list.chunked(4).forEach { row ->
-        androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly) {
-            row.forEach { DealCard(it, open, Modifier.weight(1f).padding(horizontal = 2.dp)) }
-            repeat(4 - row.size) { androidx.compose.foundation.layout.Spacer(Modifier.weight(1f)) }
+    list.chunked(3).forEach { row ->
+        androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+            row.forEach { HomeCard(it, open, Modifier.weight(1f)) }
+            repeat(3 - row.size) { androidx.compose.foundation.layout.Spacer(Modifier.weight(1f)) }
         }
     }
 }
+@Composable
+private fun HomeCard(p: Product, open: (String) -> Unit, modifier: Modifier) =
+    androidx.compose.material3.Card(modifier.pressScale().clickable { open(p.id) }, shape = RoundedCornerShape(16.dp),
+        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.padding(8.dp)) {
+            ProductImage(p.image, p.name, Modifier.fillMaxWidth().aspectRatio(1f).background(Color.White), contentScale = ContentScale.Fit)
+            Text(p.name, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
+            androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text("${p.sale} ج.م", Modifier.weight(1f), fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
+                androidx.compose.foundation.layout.Box(Modifier.background(Green, androidx.compose.foundation.shape.CircleShape)
+                    .clickable { addToCart(p) }.padding(horizontal = 10.dp, vertical = 3.dp)) { Text("+", color = Color.White, fontSize = 18.sp) }
+            }
+        }
+    }
