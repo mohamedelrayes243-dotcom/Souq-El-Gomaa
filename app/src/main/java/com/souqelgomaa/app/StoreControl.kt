@@ -63,6 +63,7 @@ fun ProductRows(products: List<DocumentSnapshot>, editPrice: Boolean) {
                                 p.reference.update("fridayPrice", friday.toDoubleOrNull() ?: 0.0).addOnSuccessListener { c.toast("اتحفظ") }.addOnFailureListener(::fail)
                             }) { Text("حفظ عرض الجمعة") }
                         }
+                        VariantStock(p)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button({
                                 val newPrice = price.toDoubleOrNull()
