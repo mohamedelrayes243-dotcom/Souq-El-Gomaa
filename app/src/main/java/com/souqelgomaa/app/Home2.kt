@@ -1,6 +1,9 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package com.souqelgomaa.app
 
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
@@ -39,9 +42,7 @@ var headerQuery by mutableStateOf("")
 @Composable
 fun TopBar(back: (() -> Unit)?, go: (String) -> Unit, route: String, counts: Map<String, Int>) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        ThemeButton()
         if (back != null) IconButton(back) { Text("➡️") }
-        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             var name by remember { mutableStateOf(auth.currentUser?.displayName.orEmpty()) }
             DisposableEffect(Unit) {
                 val l = com.google.firebase.auth.FirebaseAuth.AuthStateListener { name = it.currentUser?.displayName.orEmpty() }
@@ -58,29 +59,34 @@ fun TopBar(back: (() -> Unit)?, go: (String) -> Unit, route: String, counts: Map
             val picture: Any? = remember(photo, uid) {
                 if (photo.isNotEmpty()) android.util.Base64.decode(photo, android.util.Base64.DEFAULT) else auth.currentUser?.photoUrl
             }
-            Row(Modifier.fillMaxWidth().clickable { go("settings") }.padding(4.dp),
-                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                if (auth.currentUser != null && picture != null) AsyncImage(picture, null, Modifier.size(32.dp).clip(CircleShape), contentScale = ContentScale.Crop)
-                else Text("👤")
-                Text(if (auth.currentUser == null) "حسابي" else name.ifBlank { auth.currentUser?.email?.substringBefore("@") ?: "حسابي" }, Modifier.padding(horizontal = 6.dp),
-                    color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Row(Modifier.clickable { go("settings") }.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(34.dp).clip(CircleShape).background(Color(0xFFEFF1F1)), contentAlignment = Alignment.Center) {
+                    if (auth.currentUser != null && picture != null) AsyncImage(picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    else Icon(Icons.Filled.Person, null, tint = Color.Black)
+                }
+                Text(if (auth.currentUser == null) "حسابي" else name.ifBlank { "حسابي" }, Modifier.widthIn(max = 80.dp).padding(horizontal = 4.dp),
+                    fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("🛍️ سوق الجمعة", color = Green, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text("– Souq El Gomaa –", fontSize = 10.sp, maxLines = 1)
         }
+        ThemeButton()
         listOf("messages" to Icons.Filled.Email, "notifications" to Icons.Filled.Notifications).forEach { (r, icon) ->
             val n = counts[r] ?: 0
             IconButton({ go(r) }) {
                 BadgedBox(badge = { if (n > 0) Badge(containerColor = Color(0xFFD32F2F), contentColor = Color.White) { Text("$n") } }) {
-                    Icon(icon, r, tint = Color.White)
+                    Icon(icon, r, tint = MaterialTheme.colorScheme.onSurface)
                 }
             }
         }
     }
     if (route == "home" && Config.shows("search")) OutlinedTextField(headerQuery, { headerQuery = it },
         Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp), singleLine = true,
-        shape = RoundedCornerShape(16.dp), placeholder = { Text("ابحث عن منتج أو قسم ...") }, leadingIcon = { Icon(Icons.Filled.Search, null, tint = Color(0xFF10233F)) },
+        shape = RoundedCornerShape(50), placeholder = { Text("ابحث عن منتجاتك المفضلة...") }, leadingIcon = { Icon(Icons.Filled.Search, null, tint = Color(0xFF10233F)) },
         trailingIcon = { if (headerQuery.isNotEmpty()) TextButton({ headerQuery = "" }) { Text("✕") } else VoiceButton { headerQuery = it } },
-        colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = MaterialTheme.colorScheme.surface,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surface))
+        colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = MaterialTheme.colorScheme.background,
+            unfocusedContainerColor = MaterialTheme.colorScheme.background, unfocusedBorderColor = Color(0xFFDADDDD)))
 }
 
 @Composable
@@ -99,7 +105,7 @@ fun HeroBanner(go: (String) -> Unit) {
     val slides = Config.slides.filter { (Config.texts["end|$it"]?.toLongOrNull() ?: Long.MAX_VALUE) > now }.ifEmpty { listOf("") }
     var i by remember { mutableStateOf(0) }
     LaunchedEffect(slides.size) { while (slides.size > 1) { kotlinx.coroutines.delay(3500); i = (i + 1) % slides.size } }
-    Box(Modifier.fillMaxWidth().padding(8.dp).aspectRatio(2.33f).clip(RoundedCornerShape(20.dp)).background(Green)
+    Box(Modifier.fillMaxWidth().padding(8.dp).aspectRatio(2.1f).clip(RoundedCornerShape(20.dp)).background(Green)
         .clickable { go(Config.texts["link|${slides[i % slides.size]}"].orEmpty().ifEmpty { "all" }) }) {
         slides.getOrNull(i % maxOf(slides.size, 1))?.let {
             AsyncImage(if (it.isEmpty()) Images.hero else it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -130,12 +136,22 @@ private fun Tile(icon: String, name: String, image: String = "", onClick: () -> 
 
 @Composable
 fun CategoryTiles(go: (String) -> Unit) {
-    val main = sortedCategories()
-    LazyRow(contentPadding = PaddingValues(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        fun img(key: String, other: String = "") = Config.texts["tileImage:$key"].orEmpty().ifEmpty { other }
-        if (Config.shows("tile:all")) item { Tile("🔲", "كل الأقسام", img("all")) { go("cats") } }
-        items(main.filter { Config.shows("tile:${it.id}") }, key = { it.id }) { k -> Tile(k.icon, k.name, img(k.id, k.image)) { go("cat/${k.id}") } }
-        items(Config.links.filter { it["route"] !in listOf("food", "market") }) { l -> Tile(l["icon"].orEmpty(), l["title"].orEmpty()) { go(l["route"].orEmpty()) } }
+    val main = sortedCategories().filter { Config.shows("tile:${it.id}") }.take(4)
+    Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        (main.map { Triple(it.name, Config.texts["tileImage:${it.id}"].orEmpty().ifEmpty { it.image } to it.icon, "cat/${it.id}") } +
+            Triple("المزيد", "" to "▦", "cats")).forEach { (name, art, route) ->
+            Card(Modifier.weight(1f).height(96.dp).clickable { go(route) }, shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(3.dp)) {
+                Column(Modifier.fillMaxSize().padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        if (art.first.isNotEmpty()) AsyncImage(art.first, name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                        else Text(art.second, fontSize = 30.sp, color = Green)
+                    }
+                    Text(name, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 2, lineHeight = 12.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                }
+            }
+        }
     }
 }
 
