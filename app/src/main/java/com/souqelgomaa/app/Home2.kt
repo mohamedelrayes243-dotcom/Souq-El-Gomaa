@@ -42,28 +42,8 @@ fun TopBar(back: (() -> Unit)?, go: (String) -> Unit, route: String, counts: Map
         ThemeButton()
         if (back != null) IconButton(back) { Text("➡️") }
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-            var name by remember { mutableStateOf(auth.currentUser?.displayName.orEmpty()) }
-            DisposableEffect(Unit) {
-                val l = com.google.firebase.auth.FirebaseAuth.AuthStateListener { name = it.currentUser?.displayName.orEmpty() }
-                auth.addAuthStateListener(l)
-                onDispose { auth.removeAuthStateListener(l) }
-            }
-            LaunchedEffect(route) { name = auth.currentUser?.displayName.orEmpty() }
-            var photo by remember { mutableStateOf("") }
-            val uid = auth.currentUser?.uid
-            DisposableEffect(uid) {
-                val l = uid?.let { db.collection("customers").document(it).addSnapshotListener { d, _ -> photo = d?.getString("photo").orEmpty() } }
-                onDispose { l?.remove() }
-            }
-            val picture: Any? = remember(photo, uid) {
-                if (photo.isNotEmpty()) android.util.Base64.decode(photo, android.util.Base64.DEFAULT) else auth.currentUser?.photoUrl
-            }
-            if (auth.currentUser != null) Row(Modifier.fillMaxWidth().clickable { go("settings") }.padding(4.dp),
-                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                if (picture != null) AsyncImage(picture, null, Modifier.size(28.dp).clip(CircleShape), contentScale = ContentScale.Crop)
-                Text(name.ifBlank { auth.currentUser?.email?.substringBefore("@") ?: "حسابي" }, Modifier.padding(horizontal = 6.dp),
-                    color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            }
+            Text("👤 حسابي", Modifier.clickable { Haptic.tap(); go("settings") }.padding(8.dp),
+                color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
         }
         listOf("messages" to Icons.Filled.Email, "notifications" to Icons.Filled.Notifications).forEach { (r, icon) ->
             val n = counts[r] ?: 0
