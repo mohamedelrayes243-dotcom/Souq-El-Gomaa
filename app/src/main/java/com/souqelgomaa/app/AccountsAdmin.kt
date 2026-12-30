@@ -1,5 +1,7 @@
 package com.souqelgomaa.app
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -61,9 +63,16 @@ fun AccountsAdmin(db: FirebaseFirestore) {
                     }
                 }
             }
+            var cat by remember { mutableStateOf("") }
+            if (role == "merchant") {
+                Text("القسم اللي هيشتغل فيه")
+                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    Store.categories.forEach { k -> FilterChip(cat == k.id, { cat = k.id }, { Text(k.name) }, Modifier.padding(2.dp)) }
+                }
+            }
             YellowButton(if (busy) "جاري الحفظ..." else "إنشاء الحساب", !busy) {
                 val missing = name.isBlank() || phone.length < 8 || pass.length < 6 || (store && place.isEmpty()) ||
-                    (role == "merchant" && shop.isBlank()) || (role == "courier" && (address.isBlank() || areas.isEmpty()))
+                    (role == "merchant" && (shop.isBlank() || cat.isEmpty())) || (role == "courier" && (address.isBlank() || areas.isEmpty()))
                 if (missing) c.toast("كمّل البيانات") else {
                     busy = true
                     val chosen = places.find { it.id == place }
@@ -73,6 +82,10 @@ fun AccountsAdmin(db: FirebaseFirestore) {
                     if (collection == "staff") {
                         data["role"] = "merchant"
                         data["business"] = if (store) role else ""
+                        if (role == "merchant") {
+                            data["categoryId"] = cat
+                            data["categoryName"] = Store.categories.find { it.id == cat }?.name.orEmpty()
+                        }
                         data["storeName"] = chosen?.text("name") ?: shop.trim()
                     }
                     // المطعم والسوبر ماركت بيدخلوا بنفس طريقة دخول التاجر
