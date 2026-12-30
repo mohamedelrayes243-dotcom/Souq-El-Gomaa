@@ -69,7 +69,7 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import java.util.Date
 
-var Green by mutableStateOf(Color(0xFF006B4F))
+var Green by mutableStateOf(Color(0xFF0F4D36))
 const val SITE = "https://mohamedelrayes243-dotcom.github.io/Sharkia-Shopping/"
 const val LOGO = "file:///android_asset/logo.png"
 val Deep = Color(0xFF063D2E)
@@ -259,7 +259,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             Haptic.view = androidx.compose.ui.platform.LocalView.current
             val colors = if (dark) darkColorScheme(primary = Color(0xFF4FCB9F))
-                         else lightColorScheme(primary = Green, background = Color(0xFFF4F7F5), surfaceVariant = Color.White, surfaceContainer = Color.White)
+                         else lightColorScheme(primary = Green, background = Color(0xFFF7F8F8), surfaceVariant = Color.White, surfaceContainer = Color.White)
+            // أيقونات شريط الحالة غامقة فوق الخلفية البيضا
+            val statusView = androidx.compose.ui.platform.LocalView.current
+            SideEffect { androidx.core.view.WindowCompat.getInsetsController(window, statusView).isAppearanceLightStatusBars = !dark }
             MaterialTheme(colorScheme = colors) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                   Box(Modifier.fillMaxSize()) {
@@ -338,14 +341,14 @@ fun App() {
                 route = route)
         },
         bottomBar = {
-            NavigationBar {
+            NavigationBar(Modifier.clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)), containerColor = MaterialTheme.colorScheme.surface) {
                 bottom.filter { it.first == "friday" || it in panels || Config.shows("tab:${it.first}") }.forEach { (r, baseLabel, baseIcon) ->
                     val label = Config.t("tab:$r", baseLabel)
                     val custom = Config.texts["icon:tab:$r"].orEmpty()
                     val vector = mapOf("home" to Icons.Filled.Home, "food" to Icons.Filled.List, "all" to Icons.Filled.Menu, "favs" to Icons.Filled.FavoriteBorder,
                         "cart" to Icons.Filled.ShoppingCart, "settings" to Icons.Filled.Person, "orders" to Icons.Filled.DateRange)[r]
                     val count = if (r == "cart") Store.cart.size else if (r == "favs") Store.favs.size else panelCount(r)
-                    NavigationBarItem(selected = route == r, onClick = { Haptic.tap(); go(r) }, label = { Text(label, fontSize = 10.sp, maxLines = 1) },
+                    NavigationBarItem(colors = NavigationBarItemDefaults.colors(indicatorColor = Green, selectedIconColor = Color.White), selected = route == r, onClick = { Haptic.tap(); go(r) }, label = { Text(label, fontSize = 10.sp, maxLines = 1) },
                         icon = { BadgedBox(modifier = Modifier.countBounce(count, route == r), badge = { if (count > 0) Badge { Text("$count") } }) {
                             if (vector != null && custom.isBlank()) Icon(vector, label) else Text(custom.ifBlank { baseIcon }, fontSize = 22.sp)
                         } })
@@ -493,7 +496,7 @@ fun Header(back: (() -> Unit)?, go: (String) -> Unit, route: String) {
         broadcasts(kind).count { sentAt(it) > (Seen.at[kind] ?: 0L) }
     }
     val name = user?.displayName.orEmpty().ifBlank { user?.email?.substringBefore("@") ?: "حسابي" }
-    Column(Modifier.fillMaxWidth().background(Green).statusBarsPadding()) {
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).statusBarsPadding()) {
         TopBar(back, go, route, listOf("notifications", "messages").associateWith { (counts[it] ?: 0) + (news[it] ?: 0) })
     }
 }
@@ -891,7 +894,8 @@ fun Checkout(done: () -> Unit) {
     val owners = liveDocs("owners") { db.collection("restaurants") }.associate { it.id to it.text("merchantId") }
     fun owner(p: Product) = p.merchantId.ifEmpty { owners[p.extra["restaurantId"]].orEmpty() }
     val fees = liveDocs("fees") { db.collection("settings") }.find { it.id == "fees" }
-    val delivery = fees?.num("delivery") ?: 0.0
+    val freeOver = Config.texts["freeShipOver"]?.toDoubleOrNull() ?: 0.0
+    val delivery = if (freeOver > 0 && Store.total() - Store.discount() >= freeOver) 0.0 else fees?.num("delivery") ?: 0.0
     val pickProof = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) runCatching { imageData(c, uri) }.onSuccess { proof = it }.onFailure { c.toast("تعذر قراءة الصورة") }
     }
@@ -927,9 +931,19 @@ fun Checkout(done: () -> Unit) {
             YellowButton("تأكيد الطلب", !busy) {
                 val user = auth.currentUser
                 val lines = Store.lines()
-                if (user == null || lines.isEmpty() || f[0].length < 2 || f[1].length < 8 || f[3].length < 2 || f[4].length < 5 || area.isEmpty() ||
-                    (pay != "استلام نقدي" && (proof.isEmpty() || target.isEmpty()))) {
-                    Haptic.error(); c.toast("كمّل البيانات")
+                val missing = labels.filterIndexed { n, _ -> f[n].trim().length < (if (n == 1) 8 else 2) } +
+                    listOfNotNull("المنطقة".takeIf { area.isEmpty() }, "صورة التحويل".takeIf { pay != "استلام نقدي" && proof.isEmpty() })
+                val expired = Store.coupon?.getTimestamp("endAt")?.toDate()?.before(java.util.Date()) == true
+                val problem = when {
+                    user == null -> "سجّل دخول الأول من «حسابي»"
+                    lines.isEmpty() -> "السلة فاضية"
+                    missing.isNotEmpty() -> "ناقص: " + missing.joinToString("، ")
+                    pay != "استلام نقدي" && target.isEmpty() -> "طريقة الدفع دي مش متاحة حالياً"
+                    expired -> { Store.coupon = null; "الكوبون انتهت مدته واتشال، راجع الإجمالي" }
+                    else -> null
+                }
+                if (user == null || problem != null) {
+                    Haptic.error(); c.toast(problem.orEmpty())
                 } else if (orderSending) { c.toast("طلبك لسه بيتبعت، استنى")
                 } else if (!c.isOnline()) { Haptic.error(); c.toast("مفيش إنترنت، طلبك ماتبعتش. حاول تاني")
                 } else {
@@ -946,7 +960,7 @@ fun Checkout(done: () -> Unit) {
                         "date" to java.text.DateFormat.getDateTimeInstance().format(Date()), "status" to "pending",
                         "createdAt" to FieldValue.serverTimestamp()
                     ), area, lines.map { owner(it.first) }.filter { it.isNotEmpty() }.distinct(),
-                        { lines.forEach { Store.qty(it.first.id, 0) }; Haptic.success(); c.toast("تم إرسال طلبك"); Store.coupon = null; done() },
+                        { lines.forEach { Store.qty(it.first.id, 0) }; Haptic.success(); Store.coupon?.reference?.update("usedCount", com.google.firebase.firestore.FieldValue.increment(1)); Store.coupon = null; c.toast("تم إرسال طلبك"); Store.coupon = null; done() },
                         { busy = false; Haptic.error(); c.toast("تعذر إرسال الطلب") })
                 }
             }
