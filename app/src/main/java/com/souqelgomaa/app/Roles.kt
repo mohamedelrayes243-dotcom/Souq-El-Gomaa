@@ -136,6 +136,12 @@ fun MerchantScreen(login: () -> Unit) = Gate("merchant", "تاجر", login) { ui
     val places = liveDocs("my$uid") { db.collection("restaurants").whereEqualTo("merchantId", uid) }
     var placeId by remember { mutableStateOf("") }
     var section by remember { mutableStateOf("") }
+    var recipe by remember { mutableStateOf("") }
+    var colors by remember { mutableStateOf("") }
+    var clothSizes by remember { mutableStateOf("") }
+    var calories by remember { mutableStateOf("") }
+    var protein by remember { mutableStateOf("") }
+    var fat by remember { mutableStateOf("") }
     val place = places.find { it.id == placeId } ?: places.firstOrNull()
     val myRestaurant = place?.id.orEmpty()
     val store = business == "market" || business == "restaurant"
@@ -153,7 +159,7 @@ fun MerchantScreen(login: () -> Unit) = Gate("merchant", "تاجر", login) { ui
     LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             Row(Modifier.horizontalScroll(rememberScrollState())) {
-                listOf("➕ إضافة", "🏷️ الخصومات والإزالة", "📋 طلباتي", "📦 الأوردرات", "⭐ عرض مدفوع", "💰 كشف الحساب").forEachIndexed { i, t ->
+                listOf("➕ إضافة", "🏷️ الخصومات والإزالة", "📋 طلباتي", "📦 الأوردرات", "⭐ عرض مدفوع", "💰 كشف الحساب", "📋 منتجاتي والمخزون", "🔥 عروض الجمعة").forEachIndexed { i, t ->
                     val n = if (i == 3) newOrders else if (i == 2) requests.count { it.text("status") == "pending" } else 0
                     FilterChip(tab == i, { tab = i }, { Text(if (n > 0) "$t 🔴 $n" else t) }, Modifier.padding(3.dp))
                 }
@@ -168,14 +174,26 @@ fun MerchantScreen(login: () -> Unit) = Gate("merchant", "تاجر", login) { ui
                 Text(if (business == "market") "اختار السوبر ماركت" else "اختار المطعم")
                 if (places.isEmpty()) Text("لسه المدير مربطش مكان بحسابك")
                 Row(Modifier.horizontalScroll(rememberScrollState())) {
-                    places.forEach { p -> FilterChip(myRestaurant == p.id, { placeId = p.id }, { Text(p.text("name")) }, Modifier.padding(2.dp)) }
+                    if (places.size == 1) Text("🔒 " + places[0].text("name"), style = MaterialTheme.typography.titleMedium)
+                    else places.forEach { p -> FilterChip(myRestaurant == p.id, { placeId = p.id }, { Text(p.text("name")) }, Modifier.padding(2.dp)) }
                 }
                 Text(if (business == "market") "أقسام السوبر ماركت" else "أقسام المطعم")
                 Row(Modifier.horizontalScroll(rememberScrollState())) {
                     sections.forEach { s -> FilterChip(section == s, { section = s }, { Text(s) }, Modifier.padding(2.dp)) }
                 }
+                if (business == "restaurant") {
+                    Field(section, "القسم (اختار من فوق أو اكتب قسم جديد)") { section = it }
+                    Field(recipe, "المكونات / الريسبي (اختياري)") { recipe = it }
+                    Field(calories, "السعرات (اختياري)") { calories = it }
+                    Field(protein, "البروتين بالجرام (اختياري)") { protein = it }
+                    Field(fat, "الدهون بالجرام (اختياري)") { fat = it }
+                }
             } else Row(Modifier.horizontalScroll(rememberScrollState())) {
                 Store.categories.forEach { k -> FilterChip(category?.id == k.id, { category = k }, { Text(k.name) }, Modifier.padding(2.dp)) }
+            }
+            if (!store) {
+                Field(colors, "الألوان (اختياري، افصل بفاصلة)") { colors = it }
+                Field(clothSizes, "المقاسات (اختياري، مثلاً S, M, L)") { clothSizes = it }
             }
             Big(if (image == null) "📷 اختيار صورة" else "✅ تم اختيار الصورة") { pick.launch("image/*") }
             Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
@@ -183,13 +201,15 @@ fun MerchantScreen(login: () -> Unit) = Gate("merchant", "تاجر", login) { ui
                 val stock = f[2].toIntOrNull()
                 val uri = image
                 val cat = category
-                if (f[0].isBlank() || price == null || stock == null || uri == null || (if (store) section !in sections || place == null else cat == null)) c.toast("كمّل البيانات والصورة")
+                if (f[0].isBlank() || price == null || stock == null || uri == null || (if (store) (if (business == "restaurant") section.isBlank() else section !in sections) || place == null else cat == null)) c.toast("كمّل البيانات والصورة")
                 else runCatching { imageData(c, uri) }.onFailure { c.toast("تعذر قراءة الصورة") }.onSuccess { img ->
                     busy = true
                     send("add", "", f[0].trim(), mapOf("name" to f[0].trim(), "price" to price, "stock" to stock,
                         "description" to f[3], "specs" to f[4], "categoryId" to (if (store) "" else cat!!.id), "categoryName" to (if (store) place!!.text("name") else cat!!.name),
                         "section" to (if (store) section else ""), "imageData" to img,
-                        "restaurantId" to myRestaurant)) {
+                        "restaurantId" to myRestaurant, "colors" to colors, "clothSizes" to clothSizes, "recipe" to recipe.trim(), "calories" to calories.trim(),
+                        "protein" to protein.trim(), "fat" to fat.trim())) {
+                        colors = ""; clothSizes = ""; recipe = ""; calories = ""; protein = ""; fat = ""
                         f = List(5) { "" }; image = null; busy = false
                     }
                 }
@@ -220,10 +240,17 @@ fun MerchantScreen(login: () -> Unit) = Gate("merchant", "تاجر", login) { ui
         if (tab == 3) item { StoreOrders(uid) }
         if (tab == 4) item { HomeOfferForm(uid, merchant, products) }
         if (tab == 5) item { MerchantStatement(uid) }
+        if (tab == 7) item { FridayForm(products) { id, name, price -> send("friday", id, name, mapOf("price" to price)) } }
+        if (tab == 6) item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("عدد المنتجات: ${products.size} | خلصان: ${products.count { it.text("stock") == "0" }}")
+                ProductRows(products, editPrice = false)
+            }
+        }
         if (tab == 2) {
             if (requests.isEmpty()) item { Text("مفيش طلبات لسه") }
             items(requests, key = { it.id }) { r ->
-                val kind = mapOf("add" to "إضافة", "delete" to "إزالة", "discount" to "خصم", "homeoffer" to "عرض خاص")[r.text("type")]
+                val kind = mapOf("add" to "إضافة", "delete" to "إزالة", "discount" to "خصم", "homeoffer" to "عرض خاص", "friday" to "عرض الجمعة")[r.text("type")]
                 val state = mapOf("pending" to "⏳ مستني", "approved" to "✅ مقبول", "rejected" to "❌ مرفوض")[r.text("status")]
                 Card(Modifier.fillMaxWidth()) { Text("$kind: ${r.text("productName")} — $state", Modifier.padding(12.dp)) }
             }
