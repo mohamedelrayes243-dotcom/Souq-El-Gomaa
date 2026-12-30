@@ -55,7 +55,7 @@ fun variantLeft(p: Product, key: String): Int? = p.extra["variantStock"].orEmpty
     .firstOrNull { it.substringBeforeLast("=") == key }?.substringAfterLast("=")?.toIntOrNull()
 
 @Composable
-fun VariantStock(p: com.google.firebase.firestore.DocumentSnapshot) {
+fun VariantStock(p: com.google.firebase.firestore.DocumentSnapshot, send: ((String) -> Unit)?) {
     fun split(k: String) = p.get(k)?.toString().orEmpty().split(",", "،").map { it.trim() }.filter { it.isNotEmpty() }
     val all = combos(split("colors"), split("clothSizes"))
     if (all.isEmpty()) return
@@ -66,6 +66,40 @@ fun VariantStock(p: com.google.firebase.firestore.DocumentSnapshot) {
     all.forEach { key -> Field(values[key].orEmpty(), key) { values[key] = it } }
     Button({
         val text = all.mapNotNull { k -> values[k]?.toIntOrNull()?.let { "$k=$it" } }.joinToString(";")
-        p.reference.update("variantStock", text).addOnSuccessListener { c.toast("اتحفظ") }.addOnFailureListener { c.toast("تعذر الحفظ") }
-    }) { Text("حفظ مخزون الاختيارات") }
+        if (send != null) send(text) else p.reference.update("variantStock", text).addOnSuccessListener { c.toast("اتحفظ") }.addOnFailureListener { c.toast("تعذر الحفظ") }
+    }) { Text(if (send == null) "حفظ مخزون الاختيارات" else "إرسال المخزون للمدير") }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Picker(title: String, preset: List<String>, picked: List<String>, change: (List<String>) -> Unit) {
+    var other by remember { mutableStateOf("") }
+    Text(title)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        (preset + picked).distinct().forEach { v ->
+            FilterChip(v in picked, { change(if (v in picked) picked - v else picked + v) }, { Text(v) })
+        }
+    }
+    Field(other, "إضافة غير الموجود") { other = it }
+    TextButton({
+        val v = other.filter { it !in ",،;=/" }.trim()
+        if (v.isNotEmpty()) { change((picked + v).distinct()); other = "" }
+    }) { Text("➕ إضافة") }
+}
+
+// الألوان والمقاسات وكمية كل اختيار في مكان واحد
+@Composable
+fun VariantPicker(colors: String, sizes: String, stock: Map<String, String>,
+                  change: (String, String, Map<String, String>) -> Unit) {
+    val c = colors.split(",").filter { it.isNotEmpty() }
+    val s = sizes.split(",").filter { it.isNotEmpty() }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Picker("🎨 الألوان", listOf("أسود", "أبيض", "رمادي", "أحمر", "أزرق", "كحلي", "أخضر", "بيج", "بني", "بينك"), c) {
+                change(it.joinToString(","), sizes, stock) }
+            Picker("📏 المقاسات", listOf("S", "M", "L", "XL", "XXL", "XXXL") + (36..45).map { "$it" }, s) {
+                change(colors, it.joinToString(","), stock) }
+            combos(c, s).forEach { k -> Field(stock[k].orEmpty(), "كمية $k") { change(colors, sizes, stock + (k to it)) } }
+        }
+    }
 }
