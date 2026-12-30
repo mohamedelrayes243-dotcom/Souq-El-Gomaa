@@ -1,5 +1,12 @@
 package com.souqelgomaa.app
 
+import coil.compose.AsyncImage
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.material3.*
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.view.View
@@ -67,3 +74,50 @@ fun SkeletonHome() = Column(Modifier.fillMaxSize().padding(8.dp), verticalArrang
 fun SkeletonList() = Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
     repeat(4) { Bone(Modifier.fillMaxWidth().height(96.dp)) }
 }
+
+// صورة بهيكل تحميل لحد ما توصل
+@Composable
+fun ProductImage(url: String, name: String, modifier: Modifier, contentScale: ContentScale = ContentScale.Fit) {
+    var done by remember(url) { mutableStateOf(false) }
+    Box(modifier) {
+        if (!done) Bone(Modifier.matchParentSize())
+        AsyncImage(url, name, Modifier.fillMaxSize(), contentScale = contentScale,
+            onSuccess = { done = true }, onError = { done = true })
+    }
+}
+
+// نطة لما العدد يتغير (شارة السلة)
+fun Modifier.bump(count: Int): Modifier = composed {
+    val s = remember { Animatable(1f) }
+    var last by remember { mutableStateOf(count) }
+    LaunchedEffect(count) {
+        if (count > last) { s.snapTo(1.5f); s.animateTo(1f, spring(0.45f, Spring.StiffnessMedium)) }
+        else s.snapTo(1f)
+        last = count
+    }
+    graphicsLayer { scaleX = s.value; scaleY = s.value }
+}
+
+// فلترة وترتيب واختيار القسم في نافذة سفلية
+val SORTS = listOf("الأكثر طلباً", "الأرخص", "الأغلى", "الأحدث")
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun FilterSheet(sort: String, offers: Boolean, category: String, change: (String, Boolean, String) -> Unit, close: () -> Unit) =
+    ModalBottomSheet(onDismissRequest = close) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("الترتيب")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SORTS.forEach { FilterChip(sort == it, { Haptic.tap(); change(it, offers, category) }, { Text(it) }) }
+                }
+                FilterChip(offers, { Haptic.tap(); change(sort, !offers, category) }, { Text("🔥 العروض فقط") })
+                Text("القسم")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(category.isEmpty(), { change(sort, offers, "") }, { Text("الكل") })
+                    Store.categories.forEach { k -> FilterChip(category == k.id, { Haptic.tap(); change(sort, offers, k.id) }, { Text(k.name) }) }
+                }
+                Button(close, Modifier.fillMaxWidth()) { Text("عرض النتايج") }
+            }
+        }
+    }
