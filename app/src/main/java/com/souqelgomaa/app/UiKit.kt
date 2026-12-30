@@ -34,7 +34,7 @@ fun Text(
 
 @Composable
 fun PopupHeader(title: String, close: () -> Unit) = Row(
-    Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF12945F), Color(0xFF006B4F)))).padding(18.dp),
+    Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF12945F), Color(0xFF006B4F)))).padding(horizontal = 16.dp, vertical = 8.dp),
     verticalAlignment = Alignment.CenterVertically
 ) {
     Text(title, Modifier.weight(1f), color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
