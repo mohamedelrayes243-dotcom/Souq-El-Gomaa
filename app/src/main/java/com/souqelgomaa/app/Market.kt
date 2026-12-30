@@ -48,6 +48,15 @@ fun MarketScreen(open: (String) -> Unit, food: Boolean = false) {
     if (current == null) LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         item(span = { GridItemSpan(2) }) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xFF0B4A36)).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(if (food) "أكلك المفضل" else "طلبات البيت", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text(if (food) "اطلب من مطاعم منطقتك" else "من السوبر ماركت لحد بابك", color = Color.White, fontSize = 12.sp)
+                }
+                Tag("توصيل للبيت", Sun, Color(0xFF0B3D2E), Modifier)
+            }
+        }
+        item(span = { GridItemSpan(2) }) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("الكل", "مفتوح الآن", "توصيل سريع").forEachIndexed { n, l ->
                     androidx.compose.material3.FilterChip(filter == n, { filter = n }, { Text(l) })
@@ -66,19 +75,21 @@ fun MarketScreen(open: (String) -> Unit, food: Boolean = false) {
             Store.products.any { it.extra["restaurantId"] == m.id && productMatches(q, it) } }, key = { it.id }) { m ->
             Card(Modifier.clickable { chosen = m.id; section = "" }, shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-                Box(Modifier.fillMaxWidth().height(120.dp)) {
+                val tint = listOf(0xFFFFE3C2, 0xFFFFD8D2, 0xFFFFF0B8, 0xFFDCEFF5)[(m.id.hashCode() and 0x7fffffff) % 4]
+                Box(Modifier.fillMaxWidth().height(140.dp).background(Color(tint))) {
                     if (m.text("image").isNotEmpty()) AsyncImage(m.text("image"), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    else Text(if (food) "🍽️" else "🛒", Modifier.align(Alignment.Center), fontSize = 48.sp)
+                    else Text(if (food) "🍴" else "🛒", Modifier.align(Alignment.Center), fontSize = 52.sp, color = Green)
                     val open_ = m.getBoolean("open") != false && Shops.openNow(m.id) != false
                     Tag(if (open_) "مفتوح" else "مغلق", if (open_) Green else Color.Gray, Color.White, Modifier.align(Alignment.TopStart))
-                    if (m.getBoolean("fast") == true) Tag("توصيل سريع", Sun, Color(0xFF0B3D2E), Modifier.align(Alignment.TopEnd))
+                    if (m.text("stars").isNotEmpty()) Tag("★ ${m.text("stars")}", Color.White, Color.Black, Modifier.align(Alignment.TopEnd))
+                    if (m.getBoolean("fast") == true) Tag("توصيل سريع", Sun, Color(0xFF0B3D2E), Modifier.align(Alignment.BottomStart))
                 }
-                Column(Modifier.padding(10.dp)) {
+                Column(Modifier.fillMaxWidth().padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(m.text("name"), fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     Text("📍 ${m.text("address")}", fontSize = 12.sp, maxLines = 1)
                     Shops.range(m.id)?.let { Text(it, fontSize = 12.sp, maxLines = 1) }
                     Text(listOfNotNull(m.text("time").takeIf { it.isNotEmpty() }?.let { "⏱ $it دقيقة" },
-                        m.text("stars").takeIf { it.isNotEmpty() }?.let { "⭐ $it" }).joinToString(" • "), fontSize = 12.sp, maxLines = 1)
+                        null).joinToString(" • "), fontSize = 12.sp, maxLines = 1)
                 }
             }
         }
