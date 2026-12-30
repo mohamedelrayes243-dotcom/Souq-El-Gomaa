@@ -255,12 +255,12 @@ fun AdminScreen() {
         val badges = mapOf(1 to pending("orders"), 6 to requests.size, 11 to pending("couriers"), 16 to pending("staff"),
             18 to support.size, 14 to fromStore("restaurant"), 20 to fromStore("market"))
         val tabs = listOf("الرئيسية", "الطلبات", "المنتجات", "العملاء", "الإشعارات", "إضافة منتج", "طلبات التجار",
-                "الأقسام", "الخصومات", "الإعلانات", "التصميم", "🛵 المناديب", "الشات", "الأكثر مبيعًا", "المطاعم", "💰 كشف الحسابات", "🏪 التجار", "🗄️ الأوردرات القديمة", "🎧 خدمة العملاء", "⭐ التقييمات", "🛒 السوبر ماركت", "🎯 بنر العروض", "➕ إنشاء حسابات العاملين", "🗺️ تعديل المناطق")
+                "الأقسام", "الخصومات", "الإعلانات", "التصميم", "🛵 المناديب", "الشات", "الأكثر مبيعًا", "المطاعم", "💰 كشف الحسابات", "🏪 التجار", "🗄️ الأوردرات القديمة", "🎧 خدمة العملاء", "⭐ التقييمات", "🛒 السوبر ماركت", "🎯 بنر العروض", "➕ إنشاء حسابات العاملين", "🗺️ تعديل المناطق", "🎟️ الكوبونات")
         TextButton({ menu = !menu }) { Text((if (menu) "▲ " else "▼ ") + "أقسام لوحة التحكم — ${tabs.getOrElse(tab) { "" }}") }
         if (menu) Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()).padding(horizontal = 6.dp)) {
             listOf("👷 حسابات العاملين" to listOf(22), "🏪 المتاجر والتجار" to listOf(16, 14, 20, 6),
                 "📦 المنتجات" to listOf(2, 5, 7, 8), "🛒 الطلبات والتوصيل" to listOf(1, 17, 11, 23),
-                "💰 التقارير والفلوس" to listOf(0, 15, 13), "👥 العملاء والتواصل" to listOf(3, 4, 12, 18, 19),
+                "💰 التقارير والفلوس" to listOf(0, 15, 13, 24), "👥 العملاء والتواصل" to listOf(3, 4, 12, 18, 19),
                 "🎨 شكل التطبيق" to listOf(21, 10, 9)).forEach { (group, ids) ->
             Text(group, Modifier.padding(top = 8.dp, bottom = 2.dp), fontSize = 16.sp, color = Green)
             ids.chunked(3).forEach { row ->
@@ -283,7 +283,7 @@ fun AdminScreen() {
         Text(listOf("ملخص المتجر", "متابعة الطلبات وحالتها", "تعديل ومسح المنتجات", "بيانات العملاء", "إرسال إشعارات", "إضافة منتج جديد",
             "الموافقة على طلبات التجار", "أقسام المنتجات", "خصومات المنتجات", "الإعلانات", "تعديل شكل وكلام وصور التطبيق", "المناديب",
             "محادثات العملاء", "المنتجات الأكثر مبيعاً", "المطاعم ومنتجاتها", "الحسابات", "التجار", "الطلبات القديمة", "الرد على العملاء",
-            "تقييمات العملاء", "السوبر ماركت ومنتجاته", "صور البنر الرئيسي ومدتها وكل صورة بتفتح إيه", "إنشاء وإيقاف ومسح حسابات التاجر والمندوب وخدمة العملاء والمطعم والسوبر ماركت", "إضافة ومسح مناطق التوصيل").getOrElse(tab) { "" }, Modifier.padding(horizontal = 12.dp), fontSize = 12.sp)
+            "تقييمات العملاء", "السوبر ماركت ومنتجاته", "صور البنر الرئيسي ومدتها وكل صورة بتفتح إيه", "إنشاء وإيقاف ومسح حسابات التاجر والمندوب وخدمة العملاء والمطعم والسوبر ماركت", "إضافة ومسح مناطق التوصيل", "أكواد الخصم ومدتها").getOrElse(tab) { "" }, Modifier.padding(horizontal = 12.dp), fontSize = 12.sp)
         // اسم متجر كل تاجر بيتكتب على منتجاته عشان يظهر للعميل
         LaunchedEffect(data["staff"], products) {
             val names = data["staff"].orEmpty().associate { it.id to it.text("storeName").ifEmpty { it.text("name") } }
@@ -483,6 +483,7 @@ fun AdminScreen() {
                 20 -> item { AdminRestaurants(auth, db, true) }
                 21 -> item { BannerAdmin(auth, db) }
                 22 -> item { AccountsAdmin(db) }
+                24 -> item { CouponsAdmin(db) }
                 23 -> item { AreasAdmin(db, data["couriers"].orEmpty()) }
                 8 -> item { ManagerDiscounts(products.filter { matches(adminQ, it.text("name")) }.sortedBy { it.text("name") }) }
                 9 -> item { ManagerAds(auth, db) }
@@ -851,6 +852,7 @@ private fun SouqDesign(auth: FirebaseAuth, db: FirebaseFirestore) {
                 OnePicture("${k}BannerImage", "صورة بنر $l")
             }
         }
+        Group("🚚 الشحن المجاني") { Words("freeShipOver", "الشحن مجاني للطلبات من (بالجنيه) — فاضي = مقفول") }
         Group("📢 الإعلانات المدفوعة") { Words("hourPrice", "سعر ساعة الإعلان بالجنيه"); Words("dayPrice", "سعر يوم الإعلان بالجنيه"); Toggle2("tiles", "مربعين الإعلانات") }
         Text("🛍️ الأقسام والمتاجر", Modifier.padding(top = 8.dp), fontSize = 19.sp, color = Green)
         Group("🗂️ ترتيب الأقسام") {
