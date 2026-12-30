@@ -843,6 +843,14 @@ private fun SouqDesign(auth: FirebaseAuth, db: FirebaseFirestore) {
         }
         Text("🏠 الشاشة الرئيسية: الصور والإعلانات", Modifier.padding(top = 8.dp), fontSize = 19.sp, color = Green)
         Group("🖼️ البنر السفلي") { Pictures("slides2", Config.slides2) }
+        Group("🖼️ بنر المطاعم والسوبر ماركت") {
+            listOf("food" to "المطاعم", "market" to "السوبر ماركت").forEach { (k, l) ->
+                Text("صفحة $l", fontSize = 17.sp)
+                Words("${k}Title", "اسم الصفحة"); Words("${k}BannerTitle", "عنوان البنر")
+                Words("${k}BannerText", "الكلام اللي تحته"); Words("${k}BannerButton", "كلام الزرار")
+                OnePicture("${k}BannerImage", "صورة بنر $l")
+            }
+        }
         Group("📢 الإعلانات المدفوعة") { Words("hourPrice", "سعر ساعة الإعلان بالجنيه"); Words("dayPrice", "سعر يوم الإعلان بالجنيه"); Toggle2("tiles", "مربعين الإعلانات") }
         Text("🛍️ الأقسام والمتاجر", Modifier.padding(top = 8.dp), fontSize = 19.sp, color = Green)
         Group("🗂️ ترتيب الأقسام") {
