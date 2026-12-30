@@ -133,11 +133,16 @@ fun MerchantScreen(login: () -> Unit) = Gate("merchant", "تاجر", login) { ui
     var category by remember { mutableStateOf<Category?>(null) }
     var image by remember { mutableStateOf<Uri?>(null) }
     var busy by remember { mutableStateOf(false) }
+    val myCategory = liveDocs("me$uid") { db.collection("staff").whereEqualTo(com.google.firebase.firestore.FieldPath.documentId(), uid) }
+        .firstOrNull()?.text("categoryId").orEmpty()
+    val allowed = Store.categories.filter { myCategory.isEmpty() || it.id == myCategory }
+    LaunchedEffect(myCategory, allowed.size) { if (myCategory.isNotEmpty()) category = allowed.firstOrNull() }
     val places = liveDocs("my$uid") { db.collection("restaurants").whereEqualTo("merchantId", uid) }
     var placeId by remember { mutableStateOf("") }
     var section by remember { mutableStateOf("") }
     var recipe by remember { mutableStateOf("") }
     var colors by remember { mutableStateOf("") }
+    var variants by remember { mutableStateOf(mapOf<String, String>()) }
     var clothSizes by remember { mutableStateOf("") }
     var calories by remember { mutableStateOf("") }
     var protein by remember { mutableStateOf("") }
@@ -189,11 +194,10 @@ fun MerchantScreen(login: () -> Unit) = Gate("merchant", "تاجر", login) { ui
                     Field(fat, "الدهون بالجرام (اختياري)") { fat = it }
                 }
             } else Row(Modifier.horizontalScroll(rememberScrollState())) {
-                Store.categories.forEach { k -> FilterChip(category?.id == k.id, { category = k }, { Text(k.name) }, Modifier.padding(2.dp)) }
+                allowed.forEach { k -> FilterChip(category?.id == k.id, { category = k }, { Text(k.name) }, Modifier.padding(2.dp)) }
             }
             if (!store) {
-                Field(colors, "الألوان (اختياري، افصل بفاصلة)") { colors = it }
-                Field(clothSizes, "المقاسات (اختياري، مثلاً S, M, L)") { clothSizes = it }
+                VariantPicker(colors, clothSizes, variants) { a, b, v -> colors = a; clothSizes = b; variants = v }
             }
             Big(if (image == null) "📷 اختيار صورة" else "✅ تم اختيار الصورة") { pick.launch("image/*") }
             Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
@@ -207,9 +211,11 @@ fun MerchantScreen(login: () -> Unit) = Gate("merchant", "تاجر", login) { ui
                     send("add", "", f[0].trim(), mapOf("name" to f[0].trim(), "price" to price, "stock" to stock,
                         "description" to f[3], "specs" to f[4], "categoryId" to (if (store) "" else cat!!.id), "categoryName" to (if (store) place!!.text("name") else cat!!.name),
                         "section" to (if (store) section else ""), "imageData" to img,
-                        "restaurantId" to myRestaurant, "colors" to colors, "clothSizes" to clothSizes, "recipe" to recipe.trim(), "calories" to calories.trim(),
+                        "restaurantId" to myRestaurant, "colors" to colors,
+                        "variantStock" to combos(colors.split(",").filter { it.isNotEmpty() }, clothSizes.split(",").filter { it.isNotEmpty() })
+                            .mapNotNull { k -> variants[k]?.toIntOrNull()?.let { "$k=$it" } }.joinToString(";"), "clothSizes" to clothSizes, "recipe" to recipe.trim(), "calories" to calories.trim(),
                         "protein" to protein.trim(), "fat" to fat.trim())) {
-                        colors = ""; clothSizes = ""; recipe = ""; calories = ""; protein = ""; fat = ""
+                        colors = ""; clothSizes = ""; variants = emptyMap(); recipe = ""; calories = ""; protein = ""; fat = ""
                         f = List(5) { "" }; image = null; busy = false
                     }
                 }
@@ -244,13 +250,13 @@ fun MerchantScreen(login: () -> Unit) = Gate("merchant", "تاجر", login) { ui
         if (tab == 6) item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("عدد المنتجات: ${products.size} | خلصان: ${products.count { it.text("stock") == "0" }}")
-                ProductRows(products, editPrice = false)
+                ProductRows(products, editPrice = false) { p, data -> send("stock", p.id, p.text("name"), data) }
             }
         }
         if (tab == 2) {
             if (requests.isEmpty()) item { Text("مفيش طلبات لسه") }
             items(requests, key = { it.id }) { r ->
-                val kind = mapOf("add" to "إضافة", "delete" to "إزالة", "discount" to "خصم", "homeoffer" to "عرض خاص", "friday" to "عرض الجمعة")[r.text("type")]
+                val kind = mapOf("add" to "إضافة", "delete" to "إزالة", "discount" to "خصم", "homeoffer" to "عرض خاص", "friday" to "عرض الجمعة", "stock" to "تعديل مخزون")[r.text("type")]
                 val state = mapOf("pending" to "⏳ مستني", "approved" to "✅ مقبول", "rejected" to "❌ مرفوض")[r.text("status")]
                 Card(Modifier.fillMaxWidth()) { Text("$kind: ${r.text("productName")} — $state", Modifier.padding(12.dp)) }
             }
