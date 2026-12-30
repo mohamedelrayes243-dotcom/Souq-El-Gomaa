@@ -600,10 +600,12 @@ private fun Request(r: DocumentSnapshot, auth: FirebaseAuth, db: FirebaseFiresto
                 val products = db.collection("products")
                 if (ok && type == "add") tx.set(products.document(), mapOf("name" to d["name"], "price" to d["price"],
                     "stock" to d["stock"], "categoryId" to d["categoryId"], "categoryName" to d["categoryName"],
-                    "description" to d["description"], "specs" to (d["specs"] ?: ""), "unit" to (d["unit"] ?: ""), "sizes" to (d["sizes"] ?: emptyList<Any>()), "merchantId" to r.text("merchantId"), "restaurantId" to (d["restaurantId"] ?: ""), "section" to (d["section"] ?: ""), "recipe" to (d["recipe"] ?: ""), "colors" to (d["colors"] ?: ""), "clothSizes" to (d["clothSizes"] ?: ""), "calories" to (d["calories"] ?: ""),
+                    "description" to d["description"], "specs" to (d["specs"] ?: ""), "unit" to (d["unit"] ?: ""), "sizes" to (d["sizes"] ?: emptyList<Any>()), "merchantId" to r.text("merchantId"), "restaurantId" to (d["restaurantId"] ?: ""), "section" to (d["section"] ?: ""), "recipe" to (d["recipe"] ?: ""), "colors" to (d["colors"] ?: ""), "variantStock" to (d["variantStock"] ?: ""), "clothSizes" to (d["clothSizes"] ?: ""), "calories" to (d["calories"] ?: ""),
                     "protein" to (d["protein"] ?: ""), "fat" to (d["fat"] ?: ""), "image" to url, "imageUrl" to url, "active" to true,
                     "discountActive" to false, "createdAt" to FieldValue.serverTimestamp()))
                 if (ok && type == "friday") tx.update(products.document(r.text("productId")), "fridayPrice", d["price"])
+            if (ok && type == "stock") tx.update(products.document(r.text("productId")),
+                d.entries.filter { it.key == "stock" || it.key == "variantStock" }.associate { "${it.key}" to (it.value as Any) })
             if (ok && type == "delete") tx.delete(products.document(r.text("productId")))
                 if (ok && type == "discount") tx.update(products.document(r.text("productId")), mapOf("discountActive" to true,
                     "discountType" to "percentage", "discountValue" to d["discountValue"], "discountStartAt" to null, "discountEndAt" to null))
@@ -636,7 +638,8 @@ private fun Request(r: DocumentSnapshot, auth: FirebaseAuth, db: FirebaseFiresto
     }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
-            val kind = mapOf("add" to "إضافة منتج", "delete" to "إلغاء منتج", "discount" to "خصم", "friday" to "عرض الجمعة: ${d["price"]} ج.م")[type]
+            val kind = mapOf("add" to "إضافة منتج", "delete" to "إلغاء منتج", "discount" to "خصم", "friday" to "عرض الجمعة: ${d["price"]} ج.م",
+        "stock" to "تعديل مخزون: ${d["stock"] ?: d["variantStock"]}")[type]
             Text("🆕 $kind", color = Color(0xFFD32F2F), style = MaterialTheme.typography.titleMedium)
             Text(r.text("productName"), style = MaterialTheme.typography.titleLarge)
             val preview = remember(r.id) { d["imageData"]?.toString().orEmpty().takeIf { it.isNotEmpty() }
