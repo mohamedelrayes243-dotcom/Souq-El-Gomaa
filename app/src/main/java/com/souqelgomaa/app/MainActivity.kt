@@ -113,7 +113,7 @@ fun product(d: DocumentSnapshot): Product {
     val sale = if (isFriday() && friday > 0 && friday < price) friday else if (!on) price else if (d.text("discountType") == "fixed") price - v else price * (1 - v / 100)
     return Product(d.id, d.text("name"), d.text("imageUrl").ifEmpty { d.text("image") },
         d.text("categoryId"), d.text("description"), price, Math.round(sale.coerceIn(0.0, maxOf(price, 0.0)) * 100) / 100.0,
-        listOf("categoryName", "brand", "rating", "stock", "specifications", "details", "restaurantId", "section", "merchantName", "recipe", "calories", "protein", "fat", "colors", "clothSizes", "fridayPrice").associateWith { d.text(it) }, d.text("merchantId"),
+        listOf("categoryName", "brand", "rating", "stock", "specifications", "details", "restaurantId", "section", "merchantName", "recipe", "calories", "protein", "fat", "colors", "clothSizes", "fridayPrice", "variantStock").associateWith { d.text(it) }, d.text("merchantId"),
         d.get("offerRate")?.toString()?.toDoubleOrNull()?.takeIf { d.getTimestamp("offerEndAt")?.toDate()?.after(now) == true },
         d.text("unit"), readSizes(d.get("sizes")),
         (d.get("createdAt") as? com.google.firebase.Timestamp)?.seconds ?: 0L)
@@ -506,7 +506,7 @@ fun Home(open: (String) -> Unit, go: (String) -> Unit) {
     val c = LocalContext.current
     ProductList(Store.products.filter(::inStore).filter { p -> headerQuery.isNotBlank() && productMatches(headerQuery, p) ||
             Store.categories.any { it.id == p.category && headerQuery.isNotBlank() && it.name.contains(headerQuery.trim()) } },
-        open, header = { if (headerQuery.isBlank()) SouqSections(open, go) }, search = false, compact = true) {
+        open, header = { if (headerQuery.isBlank()) Column { MainTiles(go); SouqSections(open, go) } }, search = false, compact = true) {
             var about by remember { mutableStateOf(false) }
             if (about) AlertDialog(onDismissRequest = { about = false }, title = { Text("عن المتجر") },
                 text = { Text(Config.about) },
@@ -600,7 +600,7 @@ fun Inbox(collection: String, openPanel: (() -> Unit)? = null) {
 fun Grid(list: List<Product>, open: (String) -> Unit, header: (@Composable () -> Unit)? = null, footer: (@Composable () -> Unit)? = null,
          compact: Boolean = false) {
     if (list.isEmpty() && footer == null) Box(Modifier.fillMaxSize(), Alignment.Center) { Text("مفيش منتجات هنا") }
-    else LazyVerticalGrid(GridCells.Adaptive(if (compact) 112.dp else 160.dp), contentPadding = PaddingValues(6.dp)) {
+    else LazyVerticalGrid(GridCells.Adaptive(if (compact) 150.dp else 160.dp), contentPadding = PaddingValues(6.dp)) {
         if (header != null) item(span = { GridItemSpan(maxLineSpan) }) { header() }
         if (list.isEmpty() && header == null) item(span = { GridItemSpan(maxLineSpan) }) { Text("مفيش منتجات هنا", Modifier.padding(30.dp)) }
         if (compact) items(list, key = { it.id }) { p -> Box(Modifier.padding(3.dp), Alignment.Center) { DealCard(p, open) } }
@@ -671,6 +671,7 @@ fun Details(p: Product) {
     var cloth by remember(p.id) { mutableStateOf("") }
     OptionChips("اللون", options(p, "colors"), color) { color = it }
     OptionChips("المقاس", options(p, "clothSizes"), cloth) { cloth = it }
+    variantLeft(p, listOf(color, cloth).filter { it.isNotEmpty() }.joinToString(" / "))?.let { Text("المتاح من اختيارك: $it") }
     var size by remember(p.id) { mutableStateOf(0) }
     if (p.sizes.isNotEmpty()) {
         Text("اختار الكمية")
@@ -688,8 +689,16 @@ fun Details(p: Product) {
             Column(Modifier.padding(12.dp)) { Text(title, fontSize = 18.sp); Text(body) }
         }
     }
-    Button({ val o = withOptions(chosen, p, color, cloth); if (o == null) c.toast("اختار اللون والمقاس") else addToCart(o) }, Modifier.fillMaxWidth(), shape = shape) { Text("🛒 أضف إلى السلة") }
-    OutlinedButton({ val o = withOptions(chosen, p, color, cloth); if (o == null) c.toast("اختار اللون والمقاس") else addToCart(o) }, Modifier.fillMaxWidth(), shape = shape) { Text("⚡ شراء الآن") }
+    Button({ val o = withOptions(chosen, p, color, cloth); val key = listOf(color, cloth).filter { it.isNotEmpty() }.joinToString(" / ")
+            val left = variantLeft(p, key)
+            if (o == null) c.toast("اختار اللون والمقاس")
+            else if (left != null && (Store.cart[o.id] ?: 0) >= left) c.toast(if (left == 0) "الاختيار ده خلصان" else "المتاح $left بس")
+            else addToCart(o) }, Modifier.fillMaxWidth(), shape = shape) { Text("🛒 أضف إلى السلة") }
+    OutlinedButton({ val o = withOptions(chosen, p, color, cloth); val key = listOf(color, cloth).filter { it.isNotEmpty() }.joinToString(" / ")
+            val left = variantLeft(p, key)
+            if (o == null) c.toast("اختار اللون والمقاس")
+            else if (left != null && (Store.cart[o.id] ?: 0) >= left) c.toast(if (left == 0) "الاختيار ده خلصان" else "المتاح $left بس")
+            else addToCart(o) }, Modifier.fillMaxWidth(), shape = shape) { Text("⚡ شراء الآن") }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton({ Store.fav(p.id) }, Modifier.weight(1f), shape = shape) {
             Text(if (p.id in Store.favs) "❤ في المفضلة" else "♡ المفضلة")
