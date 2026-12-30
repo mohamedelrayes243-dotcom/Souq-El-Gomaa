@@ -313,7 +313,7 @@ fun App() {
         Triple("all", "المنتجات", "🛍️"), Triple("favs", "المفضلة", "♡"), Triple("cart", "السلة", "🛒")) +
         listOfNotNull(if (userRole == "customer") Triple("orders", "طلباتي", "📦") else null) + panels +
         Triple("settings", "حسابي", "👤")
-    val bottom = tabs.filter { it.first != "settings" }.toMutableList().apply { add(size.coerceAtMost(2), Triple("friday", "عروض الجمعة", "🔥")) }
+    val bottom = tabs.filter { it.first != "settings" }.toMutableList().apply { add(indexOfFirst { it.first == "cart" }.coerceAtLeast(0), Triple("friday", "عروض الجمعة", "🔥")) }
     val c = LocalContext.current
     fun go(r: String) {
         if (r.startsWith("http") || r.startsWith("tel:")) c.view(r)
@@ -375,8 +375,9 @@ fun App() {
                 }
             }
         } else popup?.let { name ->
-            ModalBottomSheet(onDismissRequest = { sheet = null }) {
-                Box(Modifier.fillMaxWidth().fillMaxHeight(if (name == "admin") 0.65f else 0.85f)) {
+            FloatPage({ sheet = null }) { max ->
+                PopupHeader(when (name) { "favs" -> "المفضلة"; "orders" -> "طلباتي"; else -> "الإدارة" }) { sheet = null }
+                Box(Modifier.fillMaxWidth().height(max * 0.82f)) {
                     fun move(r: String) { sheet = null; go(r) }
                     when {
                         name == "favs" -> Favorites({ sheet = "product:$it" }) { sheet = null; nav.navigate("all") }
@@ -493,7 +494,6 @@ fun Header(back: (() -> Unit)?, go: (String) -> Unit, route: String) {
     }
     val name = user?.displayName.orEmpty().ifBlank { user?.email?.substringBefore("@") ?: "حسابي" }
     Column(Modifier.fillMaxWidth().background(Green).statusBarsPadding()) {
-        androidx.compose.material3.TextButton({ Haptic.tap(); go("settings") }) { Text("👤 حسابي", color = Color.White) }
         TopBar(back, go, route, listOf("notifications", "messages").associateWith { (counts[it] ?: 0) + (news[it] ?: 0) })
         if (latest.isNotEmpty()) Text("🔔 $latest", Modifier.fillMaxWidth().clickable { go("notifications") }.padding(horizontal = 12.dp, vertical = 6.dp),
             color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
@@ -506,7 +506,7 @@ fun Home(open: (String) -> Unit, go: (String) -> Unit) {
     val c = LocalContext.current
     ProductList(Store.products.filter(::inStore).filter { p -> headerQuery.isNotBlank() && productMatches(headerQuery, p) ||
             Store.categories.any { it.id == p.category && headerQuery.isNotBlank() && it.name.contains(headerQuery.trim()) } },
-        open, header = { if (headerQuery.isBlank()) Column { MainTiles(go); SouqSections(open, go) } }, search = false, compact = true) {
+        open, header = { if (headerQuery.isBlank()) SouqSections(open, go) }, search = false, compact = true) {
             var about by remember { mutableStateOf(false) }
             if (about) AlertDialog(onDismissRequest = { about = false }, title = { Text("عن المتجر") },
                 text = { Text(Config.about) },
@@ -634,12 +634,9 @@ fun Grid(list: List<Product>, open: (String) -> Unit, header: (@Composable () ->
 
 @Composable
 fun Popup(title: String, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    ModalBottomSheet(onDismissRequest = close, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-            PopupHeader(title, close)
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp).imePadding(),
-                verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
-        }
+    FloatPage(close) {
+        PopupHeader(title, close)
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
     }
 }
 
