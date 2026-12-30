@@ -377,7 +377,7 @@ fun App() {
         } else popup?.let { name ->
             FloatPage({ sheet = null }) { max ->
                 PopupHeader(when (name) { "favs" -> "المفضلة"; "orders" -> "طلباتي"; else -> "الإدارة" }) { sheet = null }
-                Box(Modifier.fillMaxWidth().height(max * 0.82f)) {
+                Box(Modifier.fillMaxWidth().height(max * 0.95f)) {
                     fun move(r: String) { sheet = null; go(r) }
                     when {
                         name == "favs" -> Favorites({ sheet = "product:$it" }) { sheet = null; nav.navigate("all") }
@@ -495,8 +495,6 @@ fun Header(back: (() -> Unit)?, go: (String) -> Unit, route: String) {
     val name = user?.displayName.orEmpty().ifBlank { user?.email?.substringBefore("@") ?: "حسابي" }
     Column(Modifier.fillMaxWidth().background(Green).statusBarsPadding()) {
         TopBar(back, go, route, listOf("notifications", "messages").associateWith { (counts[it] ?: 0) + (news[it] ?: 0) })
-        if (latest.isNotEmpty()) Text("🔔 $latest", Modifier.fillMaxWidth().clickable { go("notifications") }.padding(horizontal = 12.dp, vertical = 6.dp),
-            color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
 
@@ -614,6 +612,7 @@ fun Grid(list: List<Product>, open: (String) -> Unit, header: (@Composable () ->
                 }
                 Column(Modifier.padding(8.dp)) {
                     Text(p.name, maxLines = 1)
+                    if (p.description.isNotBlank()) Text(p.description, fontSize = 12.sp, color = Color.Gray, maxLines = 2)
                     ShopLine(p)
                     Stars(p.extra["rating"]?.toDoubleOrNull()?.toInt() ?: 0)
                     Text("${p.sale} ج.م" + if (p.unit.isEmpty()) "" else " / ${p.unit}", color = MaterialTheme.colorScheme.primary)
@@ -645,7 +644,7 @@ fun Details(p: Product) {
     val c = LocalContext.current
     val x = p.extra
     val shape = RoundedCornerShape(10.dp)
-    ProductImage(p.image, p.name, Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(16.dp)))
+    ProductImage(p.image, p.name, Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(16.dp)))
     Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         ShopLine(p)
         if (!x["categoryName"].isNullOrBlank()) SuggestionChip({}, { Text(x["categoryName"]!!) })
