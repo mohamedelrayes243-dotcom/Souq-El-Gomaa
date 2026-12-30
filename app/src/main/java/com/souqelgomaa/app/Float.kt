@@ -17,12 +17,12 @@ import androidx.compose.ui.window.DialogProperties
 // صفحة صغيرة في نص الشاشة فوق الصفحة، بخط أصغر شوية
 @Composable
 fun FloatPage(close: () -> Unit, content: @Composable ColumnScope.(maxHeight: androidx.compose.ui.unit.Dp) -> Unit) {
-    val max = (LocalConfiguration.current.screenHeightDp * 0.72f).dp
+    val max = (LocalConfiguration.current.screenHeightDp * 0.93f).dp
     val d = LocalDensity.current
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl,
-            LocalDensity provides Density(d.density, d.fontScale * 0.88f)) {
-            Surface(Modifier.fillMaxWidth(0.92f).heightIn(max = max).imePadding(), shape = RoundedCornerShape(22.dp), shadowElevation = 8.dp) {
+            LocalDensity provides Density(d.density * 0.9f, d.fontScale * 0.9f)) {
+            Surface(Modifier.fillMaxWidth(0.97f).heightIn(max = max).imePadding(), shape = RoundedCornerShape(22.dp), shadowElevation = 8.dp) {
                 Column { content(max) }
             }
         }
