@@ -48,12 +48,19 @@ fun MarketScreen(open: (String) -> Unit, food: Boolean = false) {
     if (current == null) LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         item(span = { GridItemSpan(2) }) {
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xFF0B4A36)).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(if (food) "أكلك المفضل" else "طلبات البيت", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Text(if (food) "اطلب من مطاعم منطقتك" else "من السوبر ماركت لحد بابك", color = Color.White, fontSize = 12.sp)
+            val key = if (food) "food" else "market"
+            fun t(part: String, other: String) = Config.texts["${key}Banner$part"].orEmpty().ifEmpty { other }
+            val picture = t("Image", "")
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xFF0B4A36))) {
+                if (picture.isNotEmpty()) AsyncImage(picture, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+                Row(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = if (picture.isEmpty()) 0f else 0.35f)).padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(t("Title", if (food) "أكلك المفضل" else "طلبات البيت"), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text(t("Text", if (food) "اطلب من مطاعم منطقتك" else "من السوبر ماركت لحد بابك"), color = Color.White, fontSize = 12.sp)
+                    }
+                    Tag(t("Button", "توصيل للبيت"), Sun, Color(0xFF0B3D2E), Modifier)
                 }
-                Tag("توصيل للبيت", Sun, Color(0xFF0B3D2E), Modifier)
             }
         }
         item(span = { GridItemSpan(2) }) {
