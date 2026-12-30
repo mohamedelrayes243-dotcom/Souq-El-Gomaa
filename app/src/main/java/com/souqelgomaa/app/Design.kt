@@ -134,7 +134,7 @@ private fun HomeOffers(open: (String) -> Unit) {
     LazyRow(contentPadding = PaddingValues(6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(offers, key = { it.id }) { p ->
             Card(Modifier.width(140.dp).clickable { open(p.id) }) {
-                AsyncImage(p.image, p.name, Modifier.fillMaxWidth().height(100.dp), contentScale = ContentScale.Crop)
+                ProductImage(p.image, p.name, Modifier.fillMaxWidth().height(100.dp), contentScale = ContentScale.Crop)
                 Column(Modifier.padding(8.dp)) {
                     Text(p.name, maxLines = 1)
                     Text("${p.sale} ج.م", color = Color(0xFFD32F2F))
