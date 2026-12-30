@@ -104,7 +104,7 @@ val SORTS = listOf("الأكثر طلباً", "الأرخص", "الأغلى", "�
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun FilterSheet(sort: String, offers: Boolean, category: String, change: (String, Boolean, String) -> Unit, close: () -> Unit) =
-    ModalBottomSheet(onDismissRequest = close) {
+    FloatPage(close) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("الترتيب")
