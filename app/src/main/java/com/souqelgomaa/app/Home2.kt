@@ -42,8 +42,29 @@ fun TopBar(back: (() -> Unit)?, go: (String) -> Unit, route: String, counts: Map
         ThemeButton()
         if (back != null) IconButton(back) { Text("➡️") }
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("👤 حسابي", Modifier.clickable { Haptic.tap(); go("settings") }.padding(8.dp),
-                color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            var name by remember { mutableStateOf(auth.currentUser?.displayName.orEmpty()) }
+            DisposableEffect(Unit) {
+                val l = com.google.firebase.auth.FirebaseAuth.AuthStateListener { name = it.currentUser?.displayName.orEmpty() }
+                auth.addAuthStateListener(l)
+                onDispose { auth.removeAuthStateListener(l) }
+            }
+            LaunchedEffect(route) { name = auth.currentUser?.displayName.orEmpty() }
+            var photo by remember { mutableStateOf("") }
+            val uid = auth.currentUser?.uid
+            DisposableEffect(uid) {
+                val l = uid?.let { db.collection("customers").document(it).addSnapshotListener { d, _ -> photo = d?.getString("photo").orEmpty() } }
+                onDispose { l?.remove() }
+            }
+            val picture: Any? = remember(photo, uid) {
+                if (photo.isNotEmpty()) android.util.Base64.decode(photo, android.util.Base64.DEFAULT) else auth.currentUser?.photoUrl
+            }
+            Row(Modifier.fillMaxWidth().clickable { go("settings") }.padding(4.dp),
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                if (auth.currentUser != null && picture != null) AsyncImage(picture, null, Modifier.size(32.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+                else Text("👤")
+                Text(if (auth.currentUser == null) "حسابي" else name.ifBlank { auth.currentUser?.email?.substringBefore("@") ?: "حسابي" }, Modifier.padding(horizontal = 6.dp),
+                    color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
         }
         listOf("messages" to Icons.Filled.Email, "notifications" to Icons.Filled.Notifications).forEach { (r, icon) ->
             val n = counts[r] ?: 0
@@ -131,6 +152,8 @@ fun DealCard(p: Product, open: (String) -> Unit, modifier: Modifier = Modifier.w
                     .clip(RoundedCornerShape(50)).background(Color(0xFFD32F2F)).padding(horizontal = 5.dp), color = Color.White, fontSize = 10.sp)
             }
             Text(p.name, maxLines = 1, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(p.description.ifBlank { " " }, fontSize = 10.sp, color = Color.Gray, maxLines = 2, minLines = 2,
+                lineHeight = 13.sp, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             ShopLine(p)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -140,7 +163,7 @@ fun DealCard(p: Product, open: (String) -> Unit, modifier: Modifier = Modifier.w
                 }
                 Button({ addToCart(p) }, Modifier.size(32.dp), shape = RoundedCornerShape(8.dp), contentPadding = PaddingValues(0.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Sun, contentColor = Color(0xFF0B3D2E))) {
-                    Text("+", fontSize = 20.sp)
+                    Icon(Icons.Filled.ShoppingCart, "أضف للسلة", Modifier.size(18.dp))
                 }
             }
         }
