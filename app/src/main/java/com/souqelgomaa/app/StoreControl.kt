@@ -1,5 +1,6 @@
 package com.souqelgomaa.app
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -34,6 +35,13 @@ fun StoreControl(shop: DocumentSnapshot, products: List<DocumentSnapshot>, order
             else shop.reference.update("storeName", store.trim(), "phone", phone.trim())
                 .addOnSuccessListener { c.toast("اتحفظ") }.addOnFailureListener(::fail)
         }
+        if (shop.text("business").isEmpty()) {
+            Text("قسم التاجر: ${shop.text("categoryName").ifEmpty { "لسه متحددش" }}")
+            Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
+                Store.categories.forEach { k -> FilterChip(shop.text("categoryId") == k.id,
+                    { shop.reference.update("categoryId", k.id, "categoryName", k.name).addOnFailureListener(::fail) }, { Text(k.name) }, Modifier.padding(2.dp)) }
+            }
+        }
         Text("الأوردرات: ${mine.size} | الجديدة: ${mine.count { it.text("status") == "pending" }}")
         Text("المنتجات (${products.size})", fontSize = 18.sp)
         ProductRows(products, editPrice = true)
@@ -42,7 +50,8 @@ fun StoreControl(shop: DocumentSnapshot, products: List<DocumentSnapshot>, order
 
 // قائمة المنتجات: المدير بيعدل السعر والكمية، والتاجر الكمية بس
 @Composable
-fun ProductRows(products: List<DocumentSnapshot>, editPrice: Boolean) {
+fun ProductRows(products: List<DocumentSnapshot>, editPrice: Boolean,
+                request: (DocumentSnapshot, Map<String, Any>) -> Unit = { _, _ -> }) {
     val c = LocalContext.current
     fun fail(e: Exception) = c.toast("تعذر: ${e.message}")
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -63,15 +72,15 @@ fun ProductRows(products: List<DocumentSnapshot>, editPrice: Boolean) {
                                 p.reference.update("fridayPrice", friday.toDoubleOrNull() ?: 0.0).addOnSuccessListener { c.toast("اتحفظ") }.addOnFailureListener(::fail)
                             }) { Text("حفظ عرض الجمعة") }
                         }
-                        VariantStock(p)
+                        VariantStock(p, if (editPrice) null else ({ text -> request(p, mapOf("variantStock" to text)) }))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button({
                                 val newPrice = price.toDoubleOrNull()
                                 val newStock = stock.toIntOrNull()
                                 if (newPrice == null || newStock == null) c.toast("اكتب أرقام صحيحة")
-                                else (if (editPrice) p.reference.update("price", newPrice, "stock", newStock) else p.reference.update("stock", newStock))
-                                    .addOnSuccessListener { c.toast("اتحفظ") }.addOnFailureListener(::fail)
-                            }) { Text("حفظ") }
+                                else (if (editPrice) p.reference.update("price", newPrice, "stock", newStock) else null)?.addOnSuccessListener { c.toast("اتحفظ") }?.addOnFailureListener(::fail)
+                                if (!editPrice && newPrice != null && newStock != null) request(p, mapOf("stock" to newStock))
+                            }) { Text(if (editPrice) "حفظ" else "إرسال للمدير") }
                             if (editPrice) ConfirmButton("🗑️ حذف", "تحذف ${p.text("name")}؟") { p.reference.delete().addOnFailureListener(::fail) }
                         }
                     }
