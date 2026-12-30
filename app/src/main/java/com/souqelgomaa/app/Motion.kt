@@ -71,7 +71,7 @@ fun Modifier.countBounce(count: Int, selected: Boolean): Modifier = composed {
 fun SheetPicker(title: String, options: List<String>, selected: String, pick: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     OutlinedButton({ open = true }, Modifier.padding(horizontal = 12.dp)) { Text("$title: ${selected.ifEmpty { "الكل" }} ▾") }
-    if (open) ModalBottomSheet(onDismissRequest = { open = false }) {
+    if (open) FloatPage({ open = false }) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             Text(title, Modifier.padding(horizontal = 20.dp), fontSize = 20.sp)
             (listOf("") + options).forEach { o ->
