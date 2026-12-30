@@ -31,6 +31,8 @@ fun HomeOfferForm(uid: String, merchant: String, products: List<DocumentSnapshot
     var slot by remember { mutableStateOf("banner") }
     var f by remember { mutableStateOf(List(6) { "" }) }
     var image by remember { mutableStateOf<Uri?>(null) }
+    var daily by remember { mutableStateOf(false) }
+    val unit = if (daily) Config.texts["dayPrice"]?.trim()?.toIntOrNull() ?: hourPrice() * 24 else hourPrice()
     var busy by remember { mutableStateOf(false) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { image = it }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -38,18 +40,20 @@ fun HomeOfferForm(uid: String, merchant: String, products: List<DocumentSnapshot
         SouqPicker(products, product) { product = it }
         Row { listOf("food" to "مربع الأكل", "cats" to "مربع الأقسام", "banner" to "بنر").forEach { (v, l) ->
             androidx.compose.material3.FilterChip(slot == v, { slot = v }, { Text(l) }, Modifier.padding(3.dp)) } }
-        Text("سعر الساعة ${hourPrice()} ج.م — التكلفة ${(f[4].toIntOrNull() ?: 0) * hourPrice()} ج.م")
+        Row { listOf(false to "بالساعة", true to "باليوم").forEach { (v, l) ->
+            androidx.compose.material3.FilterChip(daily == v, { daily = v }, { Text(l) }, Modifier.padding(3.dp)) } }
+        Text("السعر $unit ج.م — التكلفة ${(f[4].toIntOrNull() ?: 0) * unit} ج.م")
         listOf("تفاصيل العرض", "نسبة الخصم %", "ملاحظة للمدير (اختياري)", "نسبة العمولة المقترحة %",
-            "عدد ساعات الإعلان", "رابط فيديو قصير (اختياري)").forEachIndexed { i, l ->
+            if (daily) "عدد أيام الإعلان" else "عدد ساعات الإعلان", "رابط فيديو قصير (اختياري)").forEachIndexed { i, l ->
             Field(f[i], l) { v -> f = f.toMutableList().also { it[i] = v } }
         }
         Big(if (image == null) "📷 صورة العرض" else "✅ تم اختيار الصورة") { pick.launch("image/*") }
         Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
             val p = products.find { it.id == product }
             val discount = f[1].toDoubleOrNull()
-            val fee = (f[4].toIntOrNull() ?: 0) * hourPrice()
+            val fee = (f[4].toIntOrNull() ?: 0) * unit
             val rate = f[3].toDoubleOrNull()
-            val days = f[4].toIntOrNull()
+            val days = f[4].toIntOrNull()?.times(if (daily) 24 else 1)
             val uri = image
             if (p == null || uri == null || f[0].isBlank() || discount == null || discount < 0 || discount >= 100 ||
                 rate == null || rate !in 0.0..100.0 || days == null || days !in 1..1440)
