@@ -37,7 +37,7 @@ private val Soft = Color(0xFFFFEFA8)
 
 @Composable
 fun ThemeButton() {
-    Box(Modifier.padding(4.dp).size(32.dp).clip(CircleShape).background(Color.White)
+    Box(Modifier.padding(4.dp).size(32.dp).clip(CircleShape).background(Color(0xFFEFF1F1))
         .clickable { dark = !dark; Prefs.save() }, Alignment.Center) {
         Canvas(Modifier.size(18.dp)) {
             val r = size.minDimension / 2
