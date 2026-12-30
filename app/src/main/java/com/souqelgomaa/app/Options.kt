@@ -43,3 +43,29 @@ fun FridayForm(products: List<com.google.firebase.firestore.DocumentSnapshot>, s
             }
         }
     }
+
+fun combos(colors: List<String>, sizes: List<String>): List<String> = when {
+    colors.isEmpty() -> sizes
+    sizes.isEmpty() -> colors
+    else -> colors.flatMap { c -> sizes.map { "$c / $it" } }
+}
+
+// كمية الاختيار، وnull لو التاجر لسه ماحددهاش
+fun variantLeft(p: Product, key: String): Int? = p.extra["variantStock"].orEmpty().split(";")
+    .firstOrNull { it.substringBeforeLast("=") == key }?.substringAfterLast("=")?.toIntOrNull()
+
+@Composable
+fun VariantStock(p: com.google.firebase.firestore.DocumentSnapshot) {
+    fun split(k: String) = p.get(k)?.toString().orEmpty().split(",", "،").map { it.trim() }.filter { it.isNotEmpty() }
+    val all = combos(split("colors"), split("clothSizes"))
+    if (all.isEmpty()) return
+    val saved = p.get("variantStock")?.toString().orEmpty().split(";").associate { it.substringBeforeLast("=") to it.substringAfterLast("=", "") }
+    val values = remember(p.id) { mutableStateMapOf<String, String>().apply { all.forEach { put(it, saved[it].orEmpty()) } } }
+    val c = androidx.compose.ui.platform.LocalContext.current
+    Text("مخزون كل لون / مقاس")
+    all.forEach { key -> Field(values[key].orEmpty(), key) { values[key] = it } }
+    Button({
+        val text = all.mapNotNull { k -> values[k]?.toIntOrNull()?.let { "$k=$it" } }.joinToString(";")
+        p.reference.update("variantStock", text).addOnSuccessListener { c.toast("اتحفظ") }.addOnFailureListener { c.toast("تعذر الحفظ") }
+    }) { Text("حفظ مخزون الاختيارات") }
+}
