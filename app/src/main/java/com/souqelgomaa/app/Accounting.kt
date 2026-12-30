@@ -51,7 +51,8 @@ private fun MonthPicker(docs: List<DocumentSnapshot>, selected: String, pick: (S
 
 @Composable
 private fun StoreAccount(name: String, id: String, rate: Double, delivered: List<DocumentSnapshot>,
-                         paid: List<DocumentSnapshot>, ads: List<DocumentSnapshot>, m: String) {
+                         paid: List<DocumentSnapshot>, ads: List<DocumentSnapshot>, m: String,
+                         returned: List<DocumentSnapshot>) {
     fun inMonth(d: DocumentSnapshot) = m.isEmpty() || month(d) == m
     val mine = delivered.filter { items(it, id).isNotEmpty() }
     val myAds = ads.filter { it.text("merchantId") == id }
@@ -62,14 +63,29 @@ private fun StoreAccount(name: String, id: String, rate: Double, delivered: List
     val allNet = mine.sumOf { amounts(it, id, rate).let { a -> a.first - a.second } } - myAds.sumOf { it.num("fee") }
     val payments = paid.filter { it.text("merchantId") == id }
     Text(name, fontSize = 18.sp)
-    Text("المبيعات: ${money(sales)} ج.م")
-    Text("العمولة: ${money(fee)} ج.م")
-    if (adFee > 0) Text("رسوم العروض المدفوعة: ${money(adFee)} ج.م")
-    Text("مستحقات الفترة: ${money(sales - fee - adFee)} ج.م")
-    Text("المسدد (الكل): ${money(payments.sumOf { it.num("amount") })} ج.م")
-    Text("المتبقي (الكل): ${money(allNet - payments.sumOf { it.num("amount") })} ج.م", fontSize = 18.sp)
-    shown.forEach { o -> amounts(o, id, rate).let { Text("• ${o.text("code")}: ${money(it.first)} — عمولة ${money(it.second)}", fontSize = 12.sp) } }
+    val c = LocalContext.current
+    val back = returned.filter { inMonth(it) && items(it, id).isNotEmpty() }
+    val paidAll = payments.sumOf { it.num("amount") }
+    val summary = listOf("عدد الطلبات" to "${shown.size}", "المبيعات" to money(sales), "العمولة" to money(fee),
+        "رسوم الإعلانات" to money(adFee), "المرتجعات (${back.size})" to money(back.sumOf { amounts(it, id, rate).first }),
+        "المستحق للفترة" to money(sales - fee - adFee), "المسدد (الكل)" to money(paidAll), "المتبقي (الكل)" to money(allNet - paidAll))
+    val head = listOf("الطلب", "الحالة", "المبيعات", "العمولة", "الشحن (على العميل)", "الصافي")
+    val rows = (shown + back).map { o ->
+        val (sale, com) = amounts(o, id, rate)
+        val returnedOrder = o.text("status") == "returned"
+        listOf(o.text("code"), if (returnedOrder) "مرتجع" else "تم التسليم", money(sale), if (returnedOrder) "0.00" else money(com),
+            money(o.num("deliveryFee")), if (returnedOrder) "0.00" else money(sale - com))
+    }
+    Table(listOf("البيان" to 180.dp, "القيمة" to 120.dp), summary.map { listOf(cell(it.first), cell(it.second)) })
+    Table(head.map { it to 110.dp }, rows.map { r -> r.map { cell(it) } })
     payments.filter(::inMonth).forEach { Text("💵 تم سداد ${money(it.num("amount"))} ج.م (${month(it)})", fontSize = 12.sp) }
+    Big("🖨️ طباعة الكشف / حفظ PDF") {
+        fun row(cells: List<String>) = "<tr>" + cells.joinToString("") { "<td>${android.text.TextUtils.htmlEncode(it)}</td>" } + "</tr>"
+        printHtml(c, "كشف حساب $name", "<html dir='rtl'><meta charset='utf-8'><style>table{width:100%;border-collapse:collapse;margin-bottom:16px}td{border:1px solid #999;padding:6px}</style>" +
+            "<h2>${android.text.TextUtils.htmlEncode(name)}</h2><p>${m.ifEmpty { "كل الفترات" }}</p><table>" + summary.joinToString("") { row(listOf(it.first, it.second)) } +
+            "</table><table>" + row(head) + rows.joinToString("") { row(it) } + "</table><table>" +
+            payments.filter(::inMonth).joinToString("") { row(listOf("سداد", money(it.num("amount")), "${month(it)}")) } + "</table></html>")
+    }
 }
 
 @Composable
@@ -84,7 +100,7 @@ fun MerchantStatement(uid: String) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         MonthPicker(delivered, m) { m = it }
         Text("نسبة العمولة: $rate%")
-        StoreAccount("كشف حسابي", uid, rate, delivered, paid, ads, m)
+        StoreAccount("كشف حسابي", uid, rate, delivered, paid, ads, m, orders.filter { it.text("status") == "returned" })
     }
 }
 
@@ -135,7 +151,7 @@ fun AccountingAdmin(store: FirebaseFirestore) {
             val rate = rates[id] ?: 0.0
             var input by remember(id, rate) { mutableStateOf(rate.toString()) }
             var pay by remember(id) { mutableStateOf("") }
-            StoreAccount(s.text("storeName").ifEmpty { s.text("name") }, id, rate, delivered, paid, ads, m)
+            StoreAccount(s.text("storeName").ifEmpty { s.text("name") }, id, rate, delivered, paid, ads, m, orders.filter { it.text("status") == "returned" })
             Field(input, "نسبة العمولة %") { input = it }
             TextButton({
                 val v = input.toDoubleOrNull()
