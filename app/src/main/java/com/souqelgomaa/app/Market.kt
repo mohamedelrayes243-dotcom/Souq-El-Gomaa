@@ -43,9 +43,17 @@ fun MarketScreen(open: (String) -> Unit, food: Boolean = false) {
     var chosen by rememberSaveable { mutableStateOf("") }
     var section by rememberSaveable { mutableStateOf("") }
     var q by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableStateOf(0) }
     val current = markets.find { it.id == chosen }
     if (current == null) LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        item(span = { GridItemSpan(2) }) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("الكل", "مفتوح الآن", "توصيل سريع").forEachIndexed { n, l ->
+                    androidx.compose.material3.FilterChip(filter == n, { filter = n }, { Text(l) })
+                }
+            }
+        }
         item(span = { GridItemSpan(2) }) {
             Column {
                 OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(16.dp),
@@ -54,7 +62,7 @@ fun MarketScreen(open: (String) -> Unit, food: Boolean = false) {
                 Text(if (markets.isEmpty()) "لسه مفيش $kind" else "تصفح المتاجر المتاحة")
             }
         }
-        items(markets.filter { m -> matches(q, m.text("name"), m.text("address")) ||
+        items(markets.filter { filter == 0 || (filter == 1 && it.getBoolean("open") != false && Shops.openNow(it.id) != false) || (filter == 2 && it.getBoolean("fast") == true) }.filter { m -> matches(q, m.text("name"), m.text("address")) ||
             Store.products.any { it.extra["restaurantId"] == m.id && productMatches(q, it) } }, key = { it.id }) { m ->
             Card(Modifier.clickable { chosen = m.id; section = "" }, shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
