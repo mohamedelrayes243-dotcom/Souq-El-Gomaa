@@ -79,7 +79,7 @@ var dark by mutableStateOf(false)
 var sheet by mutableStateOf<String?>(null)
 fun addToCart(p: Product) {
     // منتج له أحجام: العميل يختار الحجم الأول
-    if (p.sizes.isNotEmpty() && "#" !in p.id) { sheet = "product:${p.id}"; return }
+    if ((p.sizes.isNotEmpty() && "#" !in p.id) || (needsOptions(p) && "@" !in p.id)) { sheet = "product:${p.id}"; return }
     Store.qty(p.id, (Store.cart[p.id] ?: 0) + 1); Haptic.success(); sheet = "cart"
 }
 fun Context.view(url: String) = runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
@@ -109,10 +109,11 @@ fun product(d: DocumentSnapshot): Product {
     val end = d.get("discountEndAt") as? com.google.firebase.Timestamp
     val on = d.getBoolean("discountActive") == true && v > 0 &&
         (start == null || !now.before(start.toDate())) && (end == null || !now.after(end.toDate()))
-    val sale = if (!on) price else if (d.text("discountType") == "fixed") price - v else price * (1 - v / 100)
+    val friday = d.num("fridayPrice")
+    val sale = if (isFriday() && friday > 0 && friday < price) friday else if (!on) price else if (d.text("discountType") == "fixed") price - v else price * (1 - v / 100)
     return Product(d.id, d.text("name"), d.text("imageUrl").ifEmpty { d.text("image") },
         d.text("categoryId"), d.text("description"), price, Math.round(sale.coerceIn(0.0, maxOf(price, 0.0)) * 100) / 100.0,
-        listOf("categoryName", "brand", "rating", "stock", "specifications", "details", "restaurantId", "section", "merchantName").associateWith { d.text(it) }, d.text("merchantId"),
+        listOf("categoryName", "brand", "rating", "stock", "specifications", "details", "restaurantId", "section", "merchantName", "recipe", "calories", "protein", "fat", "colors", "clothSizes", "fridayPrice").associateWith { d.text(it) }, d.text("merchantId"),
         d.get("offerRate")?.toString()?.toDoubleOrNull()?.takeIf { d.getTimestamp("offerEndAt")?.toDate()?.after(now) == true },
         d.text("unit"), readSizes(d.get("sizes")),
         (d.get("createdAt") as? com.google.firebase.Timestamp)?.seconds ?: 0L)
@@ -195,8 +196,11 @@ object Store {
         persist(); push()
     }
     fun lines() = cart.mapNotNull { (key, n) ->
-        products.find { it.id == key.substringBefore("#") }?.let { p ->
-            (if ("#" in key) sized(p, key.substringAfter("#").toIntOrNull() ?: 0) else p)?.let { it to n }
+        val base = key.substringBefore("@")
+        val picked = key.substringAfter("@", "")
+        products.find { it.id == base.substringBefore("#") }?.let { p ->
+            (if ("#" in base) sized(p, base.substringAfter("#").toIntOrNull() ?: 0) else p)
+                ?.let { (if (picked.isEmpty()) it else it.copy(id = key, name = "${it.name} - $picked")) to n }
         }
     }
     var coupon by mutableStateOf<DocumentSnapshot?>(null)
@@ -309,6 +313,7 @@ fun App() {
         Triple("all", "المنتجات", "🛍️"), Triple("favs", "المفضلة", "♡"), Triple("cart", "السلة", "🛒")) +
         listOfNotNull(if (userRole == "customer") Triple("orders", "طلباتي", "📦") else null) + panels +
         Triple("settings", "حسابي", "👤")
+    val bottom = tabs.filter { it.first != "settings" }.toMutableList().apply { add(size.coerceAtMost(2), Triple("friday", "عروض الجمعة", "🔥")) }
     val c = LocalContext.current
     fun go(r: String) {
         if (r.startsWith("http") || r.startsWith("tel:")) c.view(r)
@@ -334,7 +339,7 @@ fun App() {
         },
         bottomBar = {
             NavigationBar {
-                tabs.filter { it.first == "settings" || it in panels || Config.shows("tab:${it.first}") }.forEach { (r, baseLabel, baseIcon) ->
+                bottom.filter { it.first == "friday" || it in panels || Config.shows("tab:${it.first}") }.forEach { (r, baseLabel, baseIcon) ->
                     val label = Config.t("tab:$r", baseLabel)
                     val custom = Config.texts["icon:tab:$r"].orEmpty()
                     val vector = mapOf("home" to Icons.Filled.Home, "food" to Icons.Filled.List, "all" to Icons.Filled.Menu, "favs" to Icons.Filled.FavoriteBorder,
@@ -399,6 +404,8 @@ fun App() {
             exitTransition = { fadeOut(spring(stiffness = Spring.StiffnessMedium)) }) {
             val open = { id: String -> sheet = "product:$id" }
             composable("home") { Home(open) { go(it) } }
+            composable("friday") { ProductList(Store.products.filter(::inStore).filter { (it.extra["fridayPrice"]?.toDoubleOrNull() ?: 0.0) > 0 }, open,
+                header = { Text(if (isFriday()) "🔥 عروض الجمعة شغالة النهارده" else "🔥 أسعار العروض بتتفعل يوم الجمعة", Modifier.padding(16.dp), fontSize = 18.sp) }) }
             composable("cats") {
                 var q by remember { mutableStateOf("") }
                 val sold = popularity()
@@ -452,7 +459,7 @@ fun App() {
 
 @Composable
 fun Big(text: String, onClick: () -> Unit) =
-    Button(onClick, Modifier.fillMaxWidth().padding(6.dp), shape = RoundedCornerShape(12.dp)) { Text(text) }
+    Button({ Haptic.tap(); onClick() }, Modifier.fillMaxWidth().padding(6.dp), shape = RoundedCornerShape(12.dp)) { Text(text) }
 
 @Composable
 fun Header(back: (() -> Unit)?, go: (String) -> Unit, route: String) {
@@ -486,6 +493,7 @@ fun Header(back: (() -> Unit)?, go: (String) -> Unit, route: String) {
     }
     val name = user?.displayName.orEmpty().ifBlank { user?.email?.substringBefore("@") ?: "حسابي" }
     Column(Modifier.fillMaxWidth().background(Green).statusBarsPadding()) {
+        androidx.compose.material3.TextButton({ Haptic.tap(); go("settings") }) { Text("👤 حسابي", color = Color.White) }
         TopBar(back, go, route, listOf("notifications", "messages").associateWith { (counts[it] ?: 0) + (news[it] ?: 0) })
         if (latest.isNotEmpty()) Text("🔔 $latest", Modifier.fillMaxWidth().clickable { go("notifications") }.padding(horizontal = 12.dp, vertical = 6.dp),
             color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
@@ -599,7 +607,8 @@ fun Grid(list: List<Product>, open: (String) -> Unit, header: (@Composable () ->
         else items(list, key = { it.id }) { p ->
             Card(Modifier.padding(5.dp).clickable { open(p.id) }) {
                 Box {
-                    AsyncImage(p.image, p.name, Modifier.fillMaxWidth().height(150.dp))
+                    ProductImage(p.image, p.name, Modifier.fillMaxWidth().height(150.dp))
+                    ProductBadges(p, Modifier.align(Alignment.TopEnd))
                     if (p.sale < p.price && p.price > 0)
                         Badge(Modifier.padding(6.dp)) { Text("خصم ${Math.round((1 - p.sale / p.price) * 100)}%") }
                 }
@@ -639,7 +648,7 @@ fun Details(p: Product) {
     val c = LocalContext.current
     val x = p.extra
     val shape = RoundedCornerShape(10.dp)
-    AsyncImage(p.image, p.name, Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(16.dp)))
+    ProductImage(p.image, p.name, Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(16.dp)))
     Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         ShopLine(p)
         if (!x["categoryName"].isNullOrBlank()) SuggestionChip({}, { Text(x["categoryName"]!!) })
@@ -653,7 +662,15 @@ fun Details(p: Product) {
         }
     }
     Stars(x["rating"]?.toDoubleOrNull()?.toInt() ?: 0)
+    if (!x["recipe"].isNullOrBlank()) Text("🧾 المكونات: ${x["recipe"]}")
+    val facts = listOf("🔥 سعرات" to x["calories"], "💪 بروتين (جم)" to x["protein"], "🥑 دهون (جم)" to x["fat"])
+        .filter { !it.second.isNullOrBlank() }
+    if (facts.isNotEmpty()) Text(facts.joinToString("  •  ") { "${it.first}: ${it.second}" })
     Text("المتاح: ${x["stock"].orEmpty()} ${p.unit}", color = Gold)
+    var color by remember(p.id) { mutableStateOf("") }
+    var cloth by remember(p.id) { mutableStateOf("") }
+    OptionChips("اللون", options(p, "colors"), color) { color = it }
+    OptionChips("المقاس", options(p, "clothSizes"), cloth) { cloth = it }
     var size by remember(p.id) { mutableStateOf(0) }
     if (p.sizes.isNotEmpty()) {
         Text("اختار الكمية")
@@ -671,8 +688,8 @@ fun Details(p: Product) {
             Column(Modifier.padding(12.dp)) { Text(title, fontSize = 18.sp); Text(body) }
         }
     }
-    Button({ addToCart(chosen) }, Modifier.fillMaxWidth(), shape = shape) { Text("🛒 أضف إلى السلة") }
-    OutlinedButton({ addToCart(chosen) }, Modifier.fillMaxWidth(), shape = shape) { Text("⚡ شراء الآن") }
+    Button({ val o = withOptions(chosen, p, color, cloth); if (o == null) c.toast("اختار اللون والمقاس") else addToCart(o) }, Modifier.fillMaxWidth(), shape = shape) { Text("🛒 أضف إلى السلة") }
+    OutlinedButton({ val o = withOptions(chosen, p, color, cloth); if (o == null) c.toast("اختار اللون والمقاس") else addToCart(o) }, Modifier.fillMaxWidth(), shape = shape) { Text("⚡ شراء الآن") }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton({ Store.fav(p.id) }, Modifier.weight(1f), shape = shape) {
             Text(if (p.id in Store.favs) "❤ في المفضلة" else "♡ المفضلة")
@@ -700,7 +717,7 @@ fun Cart(browse: () -> Unit = {}, checkout: () -> Unit) {
         lines.forEach { (p, n) ->
             SoftCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    AsyncImage(p.image, p.name, Modifier.size(96.dp).clip(RoundedCornerShape(12.dp)).background(Color.White), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+                    ProductImage(p.image, p.name, Modifier.size(96.dp).clip(RoundedCornerShape(12.dp)).background(Color.White), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
                     Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                         Text(p.name, maxLines = 2, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                         Text("${p.sale} ج.م", color = Green, fontSize = 16.sp)
