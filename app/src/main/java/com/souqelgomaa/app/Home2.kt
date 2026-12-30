@@ -151,14 +151,17 @@ fun DealCard(p: Product, open: (String) -> Unit, modifier: Modifier = Modifier.w
                     .clip(RoundedCornerShape(50)).background(Color(0xFFD32F2F)).padding(horizontal = 5.dp), color = Color.White, fontSize = 10.sp)
             }
             Text(p.name, maxLines = 1, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            Text("${p.sale} ج.م", color = Green, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            Text(if (offer) "${p.price} ج.م" else " ", fontSize = 10.sp, color = Color.Gray, maxLines = 1,
-                textDecoration = TextDecoration.LineThrough)
             ShopLine(p)
-            Button({ addToCart(p) }, Modifier.fillMaxWidth().height(28.dp), shape = RoundedCornerShape(8.dp),
-                contentPadding = PaddingValues(0.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Sun, contentColor = Color(0xFF0B3D2E))) {
-                Icon(Icons.Filled.ShoppingCart, "أضف للسلة", Modifier.size(16.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("${p.sale} ج.م", color = Green, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(if (offer) "${p.price} ج.م" else " ", fontSize = 10.sp, color = Color.Gray, maxLines = 1,
+                        textDecoration = TextDecoration.LineThrough)
+                }
+                Button({ addToCart(p) }, Modifier.size(32.dp), shape = RoundedCornerShape(8.dp), contentPadding = PaddingValues(0.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Sun, contentColor = Color(0xFF0B3D2E))) {
+                    Text("+", fontSize = 20.sp)
+                }
             }
         }
     }
