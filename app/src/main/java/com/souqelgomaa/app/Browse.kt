@@ -24,6 +24,9 @@ fun inStore(p: Product) = p.category.isNotEmpty() || p.extra["restaurantId"].isN
 @Composable
 fun popularity(): Map<String, Double> {
     var sold by remember { mutableStateOf(mapOf<String, Double>()) }
+    androidx.compose.runtime.SideEffect {
+        if (sold.isNotEmpty()) Top.ids = sold.entries.filter { it.value > 0 }.sortedByDescending { it.value }.take(6).map { it.key }.toSet()
+    }
     DisposableEffect(Unit) {
         val l = db.collection("settings").document("popular").addSnapshotListener { s, _ ->
             sold = (s?.get("sold") as? Map<*, *>)?.entries?.associate { "${it.key}" to (it.value.toString().toDoubleOrNull() ?: 0.0) }.orEmpty()
@@ -44,9 +47,24 @@ fun byDemand(list: List<Product>, sold: Map<String, Double>) = list.sortedWith(
 fun ProductList(products: List<Product>, open: (String) -> Unit, header: (@Composable () -> Unit)? = null,
                 search: Boolean = true, compact: Boolean = false, footer: (@Composable () -> Unit)? = null) {
     var q by remember { mutableStateOf("") }
-    val shown = byDemand(products, popularity()).filter { productMatches(q, it) }
+    var sort by remember { mutableStateOf(SORTS[0]) }
+    var offers by remember { mutableStateOf(false) }
+    var category by remember { mutableStateOf("") }
+    var filters by remember { mutableStateOf(false) }
+    val base = byDemand(products, popularity()).filter { productMatches(q, it) && (!offers || it.sale < it.price) &&
+        (category.isEmpty() || it.category == category) }
+    val shown = when (sort) {
+        SORTS[1] -> base.sortedBy { it.sale }
+        SORTS[2] -> base.sortedByDescending { it.sale }
+        SORTS[3] -> base.sortedByDescending { it.createdAt }
+        else -> base
+    }
+    if (filters) FilterSheet(sort, offers, category, { s, o, k -> sort = s; offers = o; category = k }) { filters = false }
     Column {
-        if (search) SouqSearch(q) { q = it }
+        if (search) {
+            SouqSearch(q) { q = it }
+            androidx.compose.material3.TextButton({ Haptic.tap(); filters = true }) { androidx.compose.material3.Text("⚙️ فلترة وترتيب") }
+        }
         // وقت البحث بنخفي الإعلانات عشان النتايج تظهر على طول
         Grid(shown, open, if (q.isBlank()) header else null, if (q.isBlank()) footer else null, compact)
     }
