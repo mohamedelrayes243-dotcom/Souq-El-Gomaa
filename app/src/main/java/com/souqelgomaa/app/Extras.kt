@@ -23,19 +23,19 @@ private fun locate(c: Context, result: (String) -> Unit) {
     val lm = c.getSystemService(Context.LOCATION_SERVICE) as LocationManager
     fun send(l: Location) = result("https://maps.google.com/?q=${l.latitude},${l.longitude}")
     try {
-        val provider = lm.getProviders(true).let { p ->
-            if (LocationManager.NETWORK_PROVIDER in p) LocationManager.NETWORK_PROVIDER
-            else if (LocationManager.GPS_PROVIDER in p) LocationManager.GPS_PROVIDER else null
-        } ?: return c.toast("شغّل الموقع (GPS) وجرّب تاني")
-        val last = lm.getLastKnownLocation(provider)
-        if (last != null && System.currentTimeMillis() - last.time < 120000) return send(last)
-        c.toast("جاري تحديد موقعك...")
-        lm.requestSingleUpdate(provider, object : LocationListener {
-            override fun onLocationChanged(location: Location) { send(location) }
-            override fun onStatusChanged(p: String?, status: Int, extras: Bundle?) {}
-            override fun onProviderEnabled(provider: String) {}
-            override fun onProviderDisabled(provider: String) {}
-        }, Looper.getMainLooper())
+        val providers = lm.getProviders(true).filter { it == LocationManager.NETWORK_PROVIDER || it == LocationManager.GPS_PROVIDER }
+        if (providers.isEmpty()) return c.toast("شغّل الموقع (GPS) وجرّب تاني")
+        val last = providers.mapNotNull { lm.getLastKnownLocation(it) }.maxByOrNull { it.time }
+        // آخر موقع معروف بيتسجل على طول، ولو قديم بيتحدث أول ما يوصل الجديد
+        if (last != null) send(last) else c.toast("جاري تحديد موقعك...")
+        if (last == null || System.currentTimeMillis() - last.time > 120000) providers.forEach {
+            lm.requestSingleUpdate(it, object : LocationListener {
+                override fun onLocationChanged(location: Location) { send(location) }
+                override fun onStatusChanged(p: String?, status: Int, extras: Bundle?) {}
+                override fun onProviderEnabled(provider: String) {}
+                override fun onProviderDisabled(provider: String) {}
+            }, Looper.getMainLooper())
+        }
     } catch (e: SecurityException) {
         c.toast("اسمح للتطبيق يستخدم الموقع")
     }
@@ -48,7 +48,7 @@ fun LocationButton(value: String, onValue: (String) -> Unit) {
         if (r.values.any { it }) locate(c, onValue) else c.toast("من غير إذن الموقع اكتب العنوان بإيدك")
     }
     OutlinedButton({ ask.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) },
-        Modifier.fillMaxWidth()) { Text(if (value.isEmpty()) "📍 تحديد موقعي" else "✅ تم تحديد الموقع") }
+        Modifier.fillMaxWidth()) { Text(if (value.isEmpty()) "📍 تحديد موقعي (اختياري)" else "✅ تم تحديد الموقع") }
 }
 
 @Composable
