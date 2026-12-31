@@ -21,7 +21,7 @@ fun FloatPage(close: () -> Unit, content: @Composable ColumnScope.(maxHeight: an
     val d = LocalDensity.current
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl,
-            LocalDensity provides Density(d.density * 0.9f, d.fontScale * 0.9f)) {
+            LocalDensity provides Density(d.density * 0.93f, d.fontScale * 1.08f)) {
             Surface(Modifier.fillMaxWidth(0.97f).heightIn(max = max).imePadding(), shape = RoundedCornerShape(22.dp), shadowElevation = 8.dp) {
                 Column { content(max) }
             }
