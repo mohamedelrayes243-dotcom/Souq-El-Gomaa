@@ -294,6 +294,7 @@ fun AdminScreen() {
                 batch.commit()
             }
         }
+        StockSync(db, data["orders"].orEmpty())
         LaunchedEffect(tab) { adminQ = ""; q = "" }
         val rest = liveDocs("adminRest") { db.collection("restaurants") }
         val names = when (tab) {
