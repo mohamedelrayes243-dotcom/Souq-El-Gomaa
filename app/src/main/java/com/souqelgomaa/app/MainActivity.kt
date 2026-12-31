@@ -117,7 +117,7 @@ fun product(d: DocumentSnapshot): Product {
     val best = if (offer > 0 && offer < sale) offer else sale
     return Product(d.id, d.text("name"), d.text("imageUrl").ifEmpty { d.text("image") },
         d.text("categoryId"), d.text("description"), price, Math.round(best.coerceIn(0.0, maxOf(price, 0.0)) * 100) / 100.0,
-        listOf("categoryName", "brand", "rating", "stock", "specifications", "details", "restaurantId", "section", "merchantName", "recipe", "calories", "protein", "fat", "colors", "clothSizes", "fridayPrice", "variantStock", "isNew", "isBest", "offerPage", "offerPrice").associateWith { d.text(it) }, d.text("merchantId"),
+        listOf("categoryName", "brand", "rating", "stock", "specifications", "details", "restaurantId", "section", "merchantName", "recipe", "calories", "protein", "fat", "colors", "clothSizes", "fridayPrice", "variantStock", "isNew", "isBest", "offerPage", "offerPrice", "isTop", "isLow", "isToday").associateWith { d.text(it) }, d.text("merchantId"),
         d.get("offerRate")?.toString()?.toDoubleOrNull()?.takeIf { d.getTimestamp("offerEndAt")?.toDate()?.after(now) == true },
         d.text("unit"), readSizes(d.get("sizes")),
         (d.get("createdAt") as? com.google.firebase.Timestamp)?.seconds ?: 0L)
