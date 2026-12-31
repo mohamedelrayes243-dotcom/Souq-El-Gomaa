@@ -19,18 +19,19 @@ import androidx.compose.ui.unit.sp
 object Top { var ids by mutableStateOf(setOf<String>()) }
 
 @Composable
-fun ProductBadges(p: Product, modifier: Modifier = Modifier) = Column(modifier.padding(3.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-    val days = Config.texts["badgeDays"]?.toIntOrNull() ?: 14
-    val new = p.createdAt > 0 && System.currentTimeMillis() / 1000 - p.createdAt < days * 86400L
+@OptIn(ExperimentalLayoutApi::class)
+fun ProductBadges(p: Product, modifier: Modifier = Modifier) = FlowRow(modifier.padding(3.dp),
+    horizontalArrangement = Arrangement.spacedBy(3.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
     val off = p.sale < p.price && p.price > 0
     val red = Color(0xFFD32F2F)
     val tags = listOfNotNull(
-        (Config.t("badgeBest", "الأكثر مبيعاً") to Color(0xFFFFCA28)).takeIf { p.id in Top.ids && Config.shows("badge:best") },
-        (Config.t("badgeNew", "وصل حديثاً") to Color(0xFF0F4D36)).takeIf { new && Config.shows("badge:new") },
+        (Config.t("badgeBest", "الأكثر مبيعاً") to Color(0xFFFFCA28)).takeIf { p.extra["isBest"] == "true" && Config.shows("badge:best") },
+        (Config.t("badgeNew", "وصل حديثاً") to Color(0xFF0F4D36)).takeIf { p.extra["isNew"] == "true" && Config.shows("badge:new") },
         (Config.t("badgeToday", "عرض اليوم") to red).takeIf { off && Config.shows("badge:today") },
         if (off && Config.shows("badge:sale")) "خصم ${Math.round((1 - p.sale / p.price) * 100)}%" to red else null)
     tags.forEach { (label, color) ->
-        Text(label, Modifier.clip(RoundedCornerShape(50)).background(color).padding(horizontal = 6.dp),
+        Text(label, Modifier.clip(RoundedCornerShape(50)).background(color)
+            .clickable { if (color != red) TagPage.go(if (color == Color(0xFFFFCA28)) "tag/best" else "tag/new") else TagPage.go("list/offers") }.padding(horizontal = 6.dp),
             color = if (color == Color(0xFFFFCA28)) Color.Black else Color.White, fontSize = 10.sp)
     }
 }
