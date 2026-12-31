@@ -178,8 +178,7 @@ private fun HomeCard(p: Product, open: (String) -> Unit, modifier: Modifier) =
             Text(p.name, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
             androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Text("${p.sale} ج.م", Modifier.weight(1f), fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
-                androidx.compose.foundation.layout.Box(Modifier.background(Green, androidx.compose.foundation.shape.CircleShape)
-                    .clickable { addToCart(p) }.padding(horizontal = 10.dp, vertical = 3.dp)) { Text("+", color = Color.White, fontSize = 18.sp) }
+                CartButton(p)
             }
         }
     }
