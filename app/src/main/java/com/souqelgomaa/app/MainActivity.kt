@@ -117,7 +117,7 @@ fun product(d: DocumentSnapshot): Product {
     val best = if (offer > 0 && offer < sale) offer else sale
     return Product(d.id, d.text("name"), d.text("imageUrl").ifEmpty { d.text("image") },
         d.text("categoryId"), d.text("description"), price, Math.round(best.coerceIn(0.0, maxOf(price, 0.0)) * 100) / 100.0,
-        listOf("categoryName", "brand", "rating", "stock", "specifications", "details", "restaurantId", "section", "merchantName", "recipe", "calories", "protein", "fat", "colors", "clothSizes", "fridayPrice", "variantStock", "isNew", "isBest", "offerPage", "offerPrice", "isTop", "isLow", "isToday").associateWith { d.text(it) }, d.text("merchantId"),
+        listOf("categoryName", "brand", "rating", "stock", "specifications", "details", "restaurantId", "section", "merchantName", "recipe", "calories", "protein", "fat", "colors", "clothSizes", "fridayPrice", "variantStock", "isNew", "isBest", "offerPage", "offerPrice", "isTop", "isLow", "isToday", "fridaySection").associateWith { d.text(it) }, d.text("merchantId"),
         d.get("offerRate")?.toString()?.toDoubleOrNull()?.takeIf { d.getTimestamp("offerEndAt")?.toDate()?.after(now) == true },
         d.text("unit"), readSizes(d.get("sizes")),
         (d.get("createdAt") as? com.google.firebase.Timestamp)?.seconds ?: 0L)
@@ -441,8 +441,7 @@ fun App() {
                 ProductList(Store.products.filter { it.extra[field] == "true" }, open,
                     header = { Text(if (field == "isBest") "الأكثر مبيعاً" else "وصل حديثاً", Modifier.padding(16.dp), fontSize = 20.sp) })
             }
-            composable("friday") { ProductList(Store.products.filter(::inStore).filter { (it.extra["fridayPrice"]?.toDoubleOrNull() ?: 0.0) > 0 }, open,
-                header = { Text(if (isFriday()) "🔥 عروض الجمعة شغالة النهارده" else "🔥 أسعار العروض بتتفعل يوم الجمعة", Modifier.padding(16.dp), fontSize = 18.sp) }) }
+            composable("friday") { FridayPage(open) }
             composable("cats") {
                 var q by remember { mutableStateOf("") }
                 val sold = popularity()
