@@ -320,6 +320,7 @@ fun SupportThread(customerId: String, customerName: String, fromSupport: Boolean
 // أيقونة خدمة العملاء العائمة عند العميل
 @Composable
 fun BoxScope.SupportBubble() {
+    if (!Config.shows("support")) return
     var x by remember { mutableStateOf(0f) }
     var y by remember { mutableStateOf(0f) }
     var unread by remember { mutableStateOf(0) }
