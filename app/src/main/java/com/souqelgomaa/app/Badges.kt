@@ -20,13 +20,18 @@ object Top { var ids by mutableStateOf(setOf<String>()) }
 
 @Composable
 fun ProductBadges(p: Product, modifier: Modifier = Modifier) = Column(modifier.padding(3.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-    val new = p.createdAt > 0 && System.currentTimeMillis() / 1000 - p.createdAt < 14 * 86400
+    val days = Config.texts["badgeDays"]?.toIntOrNull() ?: 14
+    val new = p.createdAt > 0 && System.currentTimeMillis() / 1000 - p.createdAt < days * 86400L
+    val off = p.sale < p.price && p.price > 0
+    val red = Color(0xFFD32F2F)
     val tags = listOfNotNull(
-        if (p.id in Top.ids) "الأكثر مبيعاً" to Color(0xFFFFCA28) else if (new) "وصل حديثاً" to Color(0xFF00684A) else null,
-        if (p.sale < p.price) "عرض" to Color(0xFFD32F2F) else null)
+        (Config.t("badgeBest", "الأكثر مبيعاً") to Color(0xFFFFCA28)).takeIf { p.id in Top.ids && Config.shows("badge:best") },
+        (Config.t("badgeNew", "وصل حديثاً") to Color(0xFF0F4D36)).takeIf { new && Config.shows("badge:new") },
+        (Config.t("badgeToday", "عرض اليوم") to red).takeIf { off && Config.shows("badge:today") },
+        if (off && Config.shows("badge:sale")) "خصم ${Math.round((1 - p.sale / p.price) * 100)}%" to red else null)
     tags.forEach { (label, color) ->
         Text(label, Modifier.clip(RoundedCornerShape(50)).background(color).padding(horizontal = 6.dp),
-            color = if (color == Color(0xFFFFCA28)) Color.Black else Color.White, fontSize = 9.sp)
+            color = if (color == Color(0xFFFFCA28)) Color.Black else Color.White, fontSize = 10.sp)
     }
 }
 
@@ -47,4 +52,18 @@ fun CartButton(p: Product) = androidx.compose.foundation.layout.Box(
     Modifier.size(34.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFFE9EBEC))
         .clickable { addToCart(p) }, contentAlignment = androidx.compose.ui.Alignment.Center) {
     androidx.compose.material3.Icon(Icons.Outlined.ShoppingCart, "أضف للسلة", Modifier.size(19.dp), tint = Color(0xFF4A4F52))
+}
+
+@Composable
+fun OffersBanner(open: () -> Unit) {
+    val picture = Config.texts["offersImage"].orEmpty()
+    if (picture.isNotEmpty()) coil.compose.AsyncImage(picture, "عروض اليوم", Modifier.fillMaxWidth().padding(8.dp).clickable { open() })
+    else androidx.compose.material3.Card(Modifier.fillMaxWidth().padding(8.dp).clickable { open() }, shape = RoundedCornerShape(18.dp),
+        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface)) {
+        Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("🔥 " + Config.t("offers", "عروض اليوم"), Modifier.weight(1f), fontSize = 22.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            Text("تسوق الآن ←", Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF0F4D36)).padding(horizontal = 18.dp, vertical = 10.dp), color = Color.White)
+        }
+    }
 }
