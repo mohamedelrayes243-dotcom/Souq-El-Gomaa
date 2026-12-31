@@ -19,10 +19,13 @@ import androidx.compose.ui.window.DialogProperties
 fun FloatPage(close: () -> Unit, content: @Composable ColumnScope.(maxHeight: androidx.compose.ui.unit.Dp) -> Unit) {
     val max = (LocalConfiguration.current.screenHeightDp * 0.93f).dp
     val d = LocalDensity.current
+    DisposableEffect(Unit) { FlyHeart.windows++; onDispose { FlyHeart.windows-- } }
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl,
             LocalDensity provides Density(d.density * 0.93f, d.fontScale * 1.08f)) {
-            Surface(Modifier.fillMaxWidth(0.97f).heightIn(max = max).imePadding(), shape = RoundedCornerShape(22.dp), shadowElevation = 8.dp) {
+            val level = FlyHeart.windows
+            FlyingHeart(level)
+            Surface(Modifier.trackTap().fillMaxWidth(0.97f).heightIn(max = max).imePadding(), shape = RoundedCornerShape(22.dp), shadowElevation = 8.dp) {
                 Column { content(max) }
             }
         }
