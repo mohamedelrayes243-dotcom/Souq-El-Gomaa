@@ -264,7 +264,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             Haptic.view = androidx.compose.ui.platform.LocalView.current
             val colors = if (dark) darkColorScheme(primary = Color(0xFF4FCB9F))
-                         else lightColorScheme(primary = Green, background = Color(0xFFF7F8F8), surfaceVariant = Color.White, surfaceContainer = Color.White)
+                         else lightColorScheme(primary = Green, onSurface = Color(0xFF111111), onBackground = Color(0xFF111111),
+                             secondaryContainer = Color(0xFFEFF1F1), onSecondaryContainer = Color(0xFF111111), surface = Color.White, background = Color(0xFFF7F8F8), surfaceVariant = Color.White, surfaceContainer = Color.White)
             // أيقونات شريط الحالة غامقة فوق الخلفية البيضا
             val statusView = androidx.compose.ui.platform.LocalView.current
             SideEffect { androidx.core.view.WindowCompat.getInsetsController(window, statusView).isAppearanceLightStatusBars = !dark }
@@ -338,7 +339,7 @@ fun App() {
     }
     // تصغير كل العناصر شوية عشان الشاشة ما تبقاش مليانة
     val d = LocalDensity.current
-    CompositionLocalProvider(LocalDensity provides Density(d.density * (Config.texts["scale"]?.toFloatOrNull() ?: 0.88f), d.fontScale)) {
+    CompositionLocalProvider(LocalDensity provides Density(d.density * (Config.texts["scale"]?.toFloatOrNull() ?: 0.95f), d.fontScale)) {
     Scaffold(
         topBar = {
             Header(back = if (tabs.none { it.first == route }) ({ nav.popBackStack(); Unit }) else null,
@@ -523,15 +524,15 @@ fun Home(open: (String) -> Unit, go: (String) -> Unit) {
             if (about) AlertDialog(onDismissRequest = { about = false }, title = { Text("عن المتجر") },
                 text = { Text(Config.about) },
                 confirmButton = { TextButton({ about = false }) { Text("إغلاق") } })
-            Column(Modifier.fillMaxWidth().padding(top = 12.dp).background(Deep).padding(16.dp),
+            Column(Modifier.fillMaxWidth().padding(top = 12.dp).background(MaterialTheme.colorScheme.surface).padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(Config.t("footerTitle", "🚚 توصيل للمنزل"), color = Color.White)
-                Text("خدمة العملاء", color = Color.White, fontSize = 20.sp, modifier = Modifier.padding(8.dp))
+                Text(Config.t("footerTitle", "🚚 توصيل للمنزل"), color = MaterialTheme.colorScheme.onSurface)
+                Text("خدمة العملاء", color = MaterialTheme.colorScheme.onSurface, fontSize = 20.sp, modifier = Modifier.padding(8.dp))
                 Big("🎧 خدمة العملاء") { sheet = "chat" }
             Service("🚚", "توصيل للمنزل", "تسوق من مكانك بسهولة") { go("all") }
             Service("🎧", "خدمة العملاء", "كلمنا في الشات") { sheet = "chat" }
                 Big("عن المتجر") { about = true }
-                Text(Config.t("copyright", "© 2026 سوق الجمعة"), color = Color.White)
+                Text(Config.t("copyright", "© 2026 سوق الجمعة"), color = MaterialTheme.colorScheme.onSurface)
             }
     }
 }
@@ -590,16 +591,16 @@ fun Inbox(collection: String, openPanel: (() -> Unit)? = null) {
                     }
                     Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                         Text((if (d.id in fresh) "🔴 " else "") + d.text("title"), fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                        Text(d.text("body"), fontSize = 12.sp, color = Color.Gray)
+                        Text(d.text("body"), fontSize = 14.sp, color = Color.Gray)
                         Text(if (time != null) java.text.SimpleDateFormat("MM/dd | hh:mm a", java.util.Locale("ar", "EG")).format(time)
-                            else d.text("date"), fontSize = 11.sp, color = Green)
+                            else d.text("date"), fontSize = 14.sp, color = Green)
                         val about = d.text("title") + d.text("body")
                         if (openPanel != null && ("أوردر" in about || "طلب" in about))
                             TextButton(openPanel) { Text("➡️ توجه للإدارة") }
                     }
                     Column(Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0x22D32F2F)).clickable { remove(d) }.padding(10.dp),
                         horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("🗑️"); Text("مسح", color = Color(0xFFD32F2F), fontSize = 11.sp)
+                        Text("🗑️"); Text("مسح", color = Color(0xFFD32F2F), fontSize = 14.sp)
                     }
                 }
             }
@@ -658,25 +659,30 @@ fun Details(p: Product) {
     val c = LocalContext.current
     val x = p.extra
     val shape = RoundedCornerShape(10.dp)
-    ProductImage(p.image, p.name, Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(16.dp)))
-    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        ShopLine(p)
-        if (!x["categoryName"].isNullOrBlank()) SuggestionChip({}, { Text(x["categoryName"]!!) })
-        Text("  " + x["brand"].orEmpty())
-    }
+    ProductImage(p.image, p.name, Modifier.fillMaxWidth().height(230.dp).clip(RoundedCornerShape(14.dp)).background(Color.White))
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("${p.sale} ج.م", fontSize = 30.sp, color = MaterialTheme.colorScheme.primary)
+        if (!x["categoryName"].isNullOrBlank()) SuggestionChip({}, { Text("📱 " + x["categoryName"]!!) })
+        Spacer(Modifier.width(8.dp))
+        ShopLine(p)
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("${p.sale} ج.م", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Green)
         if (p.sale < p.price && p.price > 0) {
-            Text("  ${p.price} ج.م  ", textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough)
-            Badge { Text("خصم ${Math.round((1 - p.sale / p.price) * 100)}%") }
+            Text("${p.price} ج.م", color = Color.Gray, textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough)
+            Text("خصم ${Math.round((1 - p.sale / p.price) * 100)}%", Modifier.clip(RoundedCornerShape(50)).background(Color(0xFFD32F2F))
+                .padding(horizontal = 12.dp, vertical = 4.dp), color = Color.White, fontSize = 13.sp)
         }
     }
     Stars(x["rating"]?.toDoubleOrNull()?.toInt() ?: 0)
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.background).padding(12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween) {
+        Text("✅ المتاح: ${x["stock"].orEmpty()} ${p.unit}")
+        Text("🛡️ " + Config.t("conditionText", "بحالة جديدة"))
+    }
     if (!x["recipe"].isNullOrBlank()) Text("🧾 المكونات: ${x["recipe"]}")
     val facts = listOf("🔥 سعرات" to x["calories"], "💪 بروتين (جم)" to x["protein"], "🥑 دهون (جم)" to x["fat"])
         .filter { !it.second.isNullOrBlank() }
     if (facts.isNotEmpty()) Text(facts.joinToString("  •  ") { "${it.first}: ${it.second}" })
-    Text("المتاح: ${x["stock"].orEmpty()} ${p.unit}", color = Gold)
     var color by remember(p.id) { mutableStateOf("") }
     var cloth by remember(p.id) { mutableStateOf("") }
     OptionChips("اللون", options(p, "colors"), color) { color = it }
@@ -703,7 +709,8 @@ fun Details(p: Product) {
             val left = variantLeft(p, key)
             if (o == null) c.toast("اختار اللون والمقاس")
             else if (left != null && (Store.cart[o.id] ?: 0) >= left) c.toast(if (left == 0) "الاختيار ده خلصان" else "المتاح $left بس")
-            else addToCart(o) }, Modifier.fillMaxWidth(), shape = shape) { Text("🛒 أضف إلى السلة") }
+            else addToCart(o) }, Modifier.fillMaxWidth().height(52.dp), shape = shape) {
+        Icon(Icons.Filled.ShoppingCart, null); Text("  أضف إلى السلة", fontSize = 18.sp, fontWeight = FontWeight.Bold) }
     OutlinedButton({ val o = withOptions(chosen, p, color, cloth); val key = listOf(color, cloth).filter { it.isNotEmpty() }.joinToString(" / ")
             val left = variantLeft(p, key)
             if (o == null) c.toast("اختار اللون والمقاس")
