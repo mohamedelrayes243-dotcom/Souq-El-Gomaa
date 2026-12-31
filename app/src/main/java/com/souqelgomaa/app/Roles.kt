@@ -276,7 +276,10 @@ fun CourierScreen(login: () -> Unit) = Gate("delivery", "مندوب", login) { u
     val done = mine.filter { it.text("status") == "delivered" }
     val cash = done.filter { it.text("pay") != "إنستاباي" }.sumOf { it.num("total") }
     var tab by remember { mutableStateOf(0) }
-    val shown = when (tab) { 0 -> open; 1 -> current; else -> done }
+    fun tag(o: com.google.firebase.firestore.DocumentSnapshot) = "cr_${uid}_${o.id}"
+    val archived = mine.filter { tag(it) in Seen.hidden }
+    val finished = done.filter { tag(it) !in Seen.hidden }
+    val shown = when (tab) { 0 -> open; 1 -> current; 2 -> finished; else -> archived }
     LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Deep)) {
@@ -286,7 +289,7 @@ fun CourierScreen(login: () -> Unit) = Gate("delivery", "مندوب", login) { u
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("🔔 متاحة" to open.size, "🚚 معايا" to current.size, "✅ اتسلمت" to done.size).forEachIndexed { i, (label, n) ->
+                listOf("🔔 متاحة" to open.size, "🚚 معايا" to current.size, "✅ اتسلمت" to finished.size, "🗄️ الأرشيف" to archived.size).forEachIndexed { i, (label, n) ->
                     Card(Modifier.weight(1f).clickable { tab = i }, colors = CardDefaults.cardColors(
                         containerColor = if (tab == i) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)) {
                         Column(Modifier.fillMaxWidth().padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -297,6 +300,7 @@ fun CourierScreen(login: () -> Unit) = Gate("delivery", "مندوب", login) { u
                 }
             }
         }
+        if (tab == 2 && finished.isNotEmpty()) item { Big("🗄️ أرشفة كل الطلبات القديمة") { finished.forEach { Seen.hide(c, tag(it)) } } }
         if (shown.isEmpty()) item { Text("مفيش طلبات هنا", Modifier.padding(24.dp)) }
         items(shown, key = { "$tab" + it.id }) { o ->
             Card(Modifier.fillMaxWidth()) {
@@ -318,6 +322,8 @@ fun CourierScreen(login: () -> Unit) = Gate("delivery", "مندوب", login) { u
                         } else Text(if (state == "pending") "⏳ مستني موافقة المدير" else "❌ اترفض")
                     } else {
                         Text("👤 ${o.text("name")} | ${o.text("phone")}")
+                        if (tab == 2) TextButton({ Seen.hide(c, tag(o)) }) { Text("🗄️ أرشفة") }
+                        if (tab == 3) TextButton({ Seen.unhide(c, tag(o)) }) { Text("↩️ رجّعه من الأرشيف") }
                         if (tab == 1) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton({ c.view("tel:${o.text("phone")}") }, Modifier.weight(1f)) { Text("📞 اتصال") }
