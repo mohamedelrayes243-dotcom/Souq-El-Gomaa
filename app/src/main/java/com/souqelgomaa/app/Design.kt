@@ -23,7 +23,8 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.google.firebase.firestore.DocumentSnapshot
 
-private val SECTIONS = listOf("banner", "cats", "offers", "promos", "new", "best", "ads", "offersbanner", "food", "banner2", "tall1", "tall2", "tall3", "products")
+private val SECTIONS = listOf("ship", "tiles", "banner", "cats", "offerstrip", "products", "offers", "promos", "ads",
+    "offersbanner", "food", "banner2", "tall1")
 
 // إعدادات المتجر: بتتغير من لوحة المدير وتظهر فورًا من غير تحديث التطبيق
 object Config {
@@ -59,7 +60,7 @@ object Config {
             links = (d.get("links") as? List<*>)?.filterIsInstance<Map<*, *>>()
                 ?.map { l -> l.entries.associate { "${it.key}" to "${it.value}" } }.orEmpty()
             hidden = list("hidden")
-            val saved = list("order2").filter { it in SECTIONS }
+            val saved = list("order3").filter { it in SECTIONS }
             order = saved + SECTIONS.filter { it !in saved }
             d.getString("color")?.let { if (it.equals("006B4F", true)) "0F4D36" else it }?.toLongOrNull(16)?.let { Green = Color(0xFF000000 or it) }
         }
@@ -69,19 +70,22 @@ object Config {
 @Composable
 fun SouqSections(open: (String) -> Unit, go: (String) -> Unit) {
     Column {
-        val over = Config.texts["freeShipOver"].orEmpty()
-        if (over.isNotBlank()) Text("🚚  شحن مجاني للطلبات من $over ج.م",
-            Modifier.fillMaxWidth().padding(8.dp).border(1.dp, Green, RoundedCornerShape(14.dp))
-                .background(Green.copy(alpha = 0.1f), RoundedCornerShape(14.dp)).padding(12.dp),
-            color = Green, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        if (Config.shows("tiles")) AdTiles(open) { go(it) }
-        if ("banner" !in Config.hidden) HeroBanner(go)
-        if ("cats" !in Config.hidden) CategoryTiles(go)
-        OfferStrip(go)
-        if (Config.shows("products")) HomeProducts(open, go)
+        // كل الأجزاء بتترتب وتتخفي من صفحة التصميم
         Config.order.filter { it !in Config.hidden }.forEach { key ->
             when (key) {
+                "ship" -> {
+                    val over = Config.texts["freeShipOver"].orEmpty()
+                    if (over.isNotBlank()) Text("🚚  شحن مجاني للطلبات من $over ج.م",
+                        Modifier.fillMaxWidth().padding(8.dp).border(1.dp, Green, RoundedCornerShape(14.dp))
+                            .background(Green.copy(alpha = 0.1f), RoundedCornerShape(14.dp)).padding(12.dp),
+                        color = Green, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                }
+                "tiles" -> AdTiles(open) { go(it) }
+                "banner" -> HeroBanner(go)
+                "cats" -> CategoryTiles(go)
+                "offerstrip" -> OfferStrip(go)
+                "products" -> HomeProducts(open, go)
                 "ads" -> HomeAds(open)
                 "offers" -> TodayOffers(open, go)
                 "promos" -> PromoCards(go)
