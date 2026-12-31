@@ -15,25 +15,43 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import coil.compose.AsyncImage
 import com.google.firebase.firestore.*
 
 // بيتملى من الشاشة الرئيسية عشان الشارات والبنرات تفتح صفحاتها
 object TagPage { var go: (String) -> Unit = {} }
 
+// قراءة المستند نفسه (زي إعدادات المتجر)
 @Composable
-private fun bannersDoc(store: FirebaseFirestore) = liveDocs("banners") {
-    store.collection("settings").whereEqualTo(FieldPath.documentId(), "banners")
-}.firstOrNull()
+private fun bannersDoc(store: FirebaseFirestore): DocumentSnapshot? {
+    var doc by remember { mutableStateOf<DocumentSnapshot?>(null) }
+    DisposableEffect(store) {
+        val l = store.collection("settings").document("banners").addSnapshotListener { s, _ -> if (s != null) doc = s }
+        onDispose { l.remove() }
+    }
+    return doc
+}
 
 @Composable
 fun OfferStrip(go: (String) -> Unit) {
     val d = bannersDoc(db) ?: return
-    val shown = (1..10).filter { d.text("image$it").isNotEmpty() }
+    // البنر بيظهر لو ليه صورة أو اسم أو منتجات
+    val shown = (1..10).filter { n -> d.text("image$n").isNotEmpty() || d.text("title$n").isNotEmpty() ||
+        Store.products.any { it.extra["offerPage"] == "$n" } }
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         shown.forEach { n ->
-            AsyncImage(d.text("image$n"), d.text("title$n"), Modifier.width(220.dp).height(320.dp).clip(RoundedCornerShape(18.dp))
-                .clickable { Haptic.tap(); go("offer/$n") }, contentScale = ContentScale.Crop)
+            val image = d.text("image$n").takeUnless { it.startsWith("data:") }.orEmpty()
+                .ifEmpty { Store.products.firstOrNull { it.extra["offerPage"] == "$n" }?.image.orEmpty() }
+            Card(Modifier.width(220.dp).height(320.dp).clickable { Haptic.tap(); go("offer/$n") }, shape = RoundedCornerShape(18.dp)) {
+                Box(Modifier.fillMaxSize()) {
+                    if (image.isNotEmpty()) AsyncImage(image, d.text("title$n"), Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    if (d.text("image$n").isEmpty()) Text(d.text("title$n").ifEmpty { "عرض $n" },
+                        Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(12.dp), fontSize = 20.sp)
+                }
+            }
         }
     }
 }
@@ -52,8 +70,10 @@ fun OfferPage(n: String, open: (String) -> Unit) {
 }
 
 @Composable
-fun BannersAdmin(store: FirebaseFirestore, products: List<DocumentSnapshot>) {
+fun BannersAdmin(auth: com.google.firebase.auth.FirebaseAuth, store: FirebaseFirestore, products: List<DocumentSnapshot>) {
     val c = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
     var n by remember { mutableStateOf(1) }
     var target by remember { mutableStateOf("") }
     var picture by remember { mutableStateOf("") }
@@ -68,14 +88,27 @@ fun BannersAdmin(store: FirebaseFirestore, products: List<DocumentSnapshot>) {
             .addOnSuccessListener { c.toast("اتحفظ") }.addOnFailureListener(::fail)
     }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) runCatching { imageData(c, uri) }.onSuccess { if (target == "product") picture = it else save(target, it) }
-            .onFailure { c.toast("تعذر قراءة الصورة") }
+        if (uri != null) auth.currentUser?.getIdToken(false)?.addOnSuccessListener { token ->
+            busy = true
+            scope.launch {
+                try {
+                    val url = withContext(Dispatchers.IO) {
+                        upload(c.contentResolver.openInputStream(uri)!!.use { it.readBytes() },
+                            c.contentResolver.getType(uri) ?: "image/jpeg", token.token!!)
+                    }
+                    if (target == "product") picture = url else save(target, url)
+                } catch (e: Exception) { fail(e) }
+                busy = false
+            }
+        }
     }
     fun choose(what: String) { target = what; pick.launch("image/*") }
     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.horizontalScroll(rememberScrollState())) {
             (1..10).forEach { k -> FilterChip(n == k, { n = k }, { Text("بنر $k") }, Modifier.padding(2.dp)) }
         }
+        if (busy) Text("⏳ جاري رفع الصورة...")
+        if (d?.text("image$n").orEmpty().startsWith("data:")) Text("⚠️ الصورة القديمة مش بتظهر، ارفعها تاني")
         Field(title, "اسم صفحة العرض") { title = it }
         Big("💾 حفظ الاسم") { save("title", title.trim()) }
         Big("🖼️ صورة البنر الطولي") { choose("image") }
