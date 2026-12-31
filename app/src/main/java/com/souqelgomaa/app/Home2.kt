@@ -74,7 +74,7 @@ fun TopBar(back: (() -> Unit)?, go: (String) -> Unit, route: String, counts: Map
         ThemeButton()
         listOf("messages" to Icons.Filled.Email, "notifications" to Icons.Filled.Notifications).forEach { (r, icon) ->
             val n = counts[r] ?: 0
-            IconButton({ go(r) }, Modifier.padding(2.dp).size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.background)) {
+            IconButton({ Haptic.tap(); go(r) }, Modifier.padding(2.dp).size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.background)) {
                 BadgedBox(badge = { if (n > 0) Badge(containerColor = Color(0xFFD32F2F), contentColor = Color.White) { Text("$n") } }) {
                     Icon(icon, r, tint = MaterialTheme.colorScheme.onSurface)
                 }
