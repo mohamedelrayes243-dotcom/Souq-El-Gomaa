@@ -278,7 +278,7 @@ fun SupportThread(customerId: String, customerName: String, fromSupport: Boolean
             if (list.isEmpty()) item { Text(if (fromSupport) "مفيش رسائل لسه" else "أهلاً بيك 👋 اكتب رسالتك أو ابعت صورة أو تسجيل") }
             items(list, key = { it.id }) { m ->
                 Row(verticalAlignment = Alignment.Bottom) {
-                    if (!fromSupport && m.text("from") == "support") Text("🛒", Modifier.padding(4.dp), fontSize = 20.sp)
+                    if (!fromSupport && m.text("from") == "support") RoundIcon("headset", 30.dp)
                     Box(Modifier.weight(1f)) { Bubble(customerId, m, (m.text("from") == "support") == fromSupport) }
                 }
             }
@@ -289,8 +289,8 @@ fun SupportThread(customerId: String, customerName: String, fromSupport: Boolean
             TextButton({ finish(false) }) { Text("إلغاء") }
             Button({ finish(true) }) { Text("إرسال") }
         } else Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton({ pickImage.launch("image/*") }, Modifier.width(40.dp), contentPadding = PaddingValues(0.dp)) { Text("📷", fontSize = 20.sp) }
-            TextButton({ pickFile.launch("*/*") }, Modifier.width(40.dp), contentPadding = PaddingValues(0.dp)) { Text("📎", fontSize = 20.sp) }
+            RoundIcon("camera", 38.dp) { pickImage.launch("image/*") }
+            RoundIcon("clip", 38.dp) { pickFile.launch("*/*") }
             OutlinedTextField(text, { text = it.take(2000) }, Modifier.weight(1f), maxLines = 4, shape = RoundedCornerShape(22.dp),
                 placeholder = { Text("رسالتك") })
             Spacer(Modifier.width(6.dp))
@@ -326,7 +326,7 @@ fun BoxScope.SupportBubble() {
         .pointerInput(Unit) { detectDragGestures { change, drag -> change.consume(); x += drag.x; y += drag.y } }
         .clickable { supportOpen = true }) {
         BadgedBox(badge = { if (unread > 0) Badge { Text("$unread") } }) {
-            Box(Modifier.size(42.dp).clip(CircleShape).background(Color(0xFF0084FF)), Alignment.Center) { Text("🎧", fontSize = 19.sp) }
+            RoundIcon("headset", 46.dp)
         }
     }
     if (supportOpen) SupportWindow { supportOpen = false }
@@ -336,15 +336,13 @@ fun BoxScope.SupportBubble() {
 private fun SupportWindow(close: () -> Unit) {
     val c = LocalContext.current
     val user = auth.currentUser
-    Dialog(onDismissRequest = close) {
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-            Card(Modifier.fillMaxWidth().height(540.dp), shape = RoundedCornerShape(24.dp)) {
-                PopupHeader("🎧🛒 خدمة العملاء", close)
-                if (user == null) Text("سجّل دخول من «حسابي» عشان تبدأ الشات", Modifier.padding(20.dp))
-                else SupportThread(user.uid, user.displayName.orEmpty().ifBlank { user.email?.substringBefore("@") ?: "عميل" },
-                    false, Modifier.weight(1f))
-            }
-        }
+    FloatPage(close) { max ->
+        PopupHeader("خدمة العملاء", close)
+        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.souq_logo), null,
+            Modifier.fillMaxWidth().height(44.dp).padding(top = 6.dp))
+        if (user == null) Text("سجّل دخول من «حسابي» عشان تبدأ الشات", Modifier.padding(20.dp))
+        else SupportThread(user.uid, user.displayName.orEmpty().ifBlank { user.email?.substringBefore("@") ?: "عميل" },
+            false, Modifier.height(max * 0.75f))
     }
 }
 
@@ -433,6 +431,37 @@ fun SupportAdmin() {
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+// أيقونات بشكل المتجر: رسم أخضر غامق جوه دايرة رصاصي
+@Composable
+fun RoundIcon(kind: String, size: androidx.compose.ui.unit.Dp, onClick: (() -> Unit)? = null) {
+    val base = Modifier.padding(2.dp).size(size).clip(CircleShape).background(Color(0xFFE9EBEC))
+    Box(if (onClick != null) base.clickable { Haptic.tap(); onClick() } else base, Alignment.Center) {
+        androidx.compose.foundation.Canvas(Modifier.size(size * 0.55f)) {
+            val u = this.size.width / 24f
+            val ink = Green
+            val line = androidx.compose.ui.graphics.drawscope.Stroke(2.2f * u)
+            fun at(x: Float, y: Float) = androidx.compose.ui.geometry.Offset(x * u, y * u)
+            fun box(w: Float, h: Float) = androidx.compose.ui.geometry.Size(w * u, h * u)
+            val round = androidx.compose.ui.geometry.CornerRadius(3 * u)
+            when (kind) {
+                "camera" -> {
+                    drawRoundRect(ink, at(2f, 6f), box(20f, 14f), round, style = line)
+                    drawCircle(ink, 3.8f * u, at(12f, 13f), style = line)
+                    drawLine(ink, at(8f, 4f), at(16f, 4f), 2.2f * u)
+                }
+                "clip" -> {
+                    drawRoundRect(ink, at(7f, 2f), box(10f, 20f), androidx.compose.ui.geometry.CornerRadius(5 * u), style = line)
+                    drawLine(ink, at(12f, 7f), at(12f, 17f), 2.2f * u)
+                }
+                else -> {
+                    drawArc(ink, 180f, 180f, false, at(4f, 3f), box(16f, 18f), style = line)
+                    drawRoundRect(ink, at(2.5f, 12f), box(5f, 8f), round)
+                    drawRoundRect(ink, at(16.5f, 12f), box(5f, 8f), round)
                 }
             }
         }
