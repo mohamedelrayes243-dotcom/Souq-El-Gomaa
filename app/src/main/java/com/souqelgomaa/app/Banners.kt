@@ -1,5 +1,7 @@
 package com.souqelgomaa.app
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.font.FontWeight
@@ -47,15 +49,30 @@ fun OfferStrip(go: (String) -> Unit) {
     val d = bannersDoc(db) ?: return
     // البنر بيظهر لو ليه صورة أو اسم أو منتجات
     val shown = (1..10).filter { n -> d.text("image$n").isNotEmpty() || d.text("title$n").isNotEmpty() ||
-        Store.products.any { it.extra["offerPage"] == "$n" } }
+        d.text("video$n").isNotEmpty() || Store.products.any { it.extra["offerPage"] == "$n" } }
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         shown.forEach { n ->
             val image = d.text("image$n").takeUnless { it.startsWith("data:") }.orEmpty()
                 .ifEmpty { Store.products.firstOrNull { it.extra["offerPage"] == "$n" }?.image.orEmpty() }
-            Card(Modifier.width(220.dp).height(320.dp).clickable { Haptic.tap(); go("offer/$n") }, shape = RoundedCornerShape(18.dp)) {
+            val tilt = if (d.text("three$n") == "1") {
+                val angle by rememberInfiniteTransition(label = "3d").animateFloat(-14f, 14f,
+                    infiniteRepeatable(tween(2200, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "angle")
+                Modifier.graphicsLayer { rotationY = angle; cameraDistance = 10f * density }
+            } else Modifier
+            Card(Modifier.width(220.dp).height(320.dp).then(tilt), shape = RoundedCornerShape(18.dp)) {
                 Box(Modifier.fillMaxSize()) {
                     if (image.isNotEmpty()) AsyncImage(image, d.text("title$n"), Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    if (d.text("image$n").isEmpty()) Text(d.text("title$n").ifEmpty { "عرض $n" },
+                    val video = d.text("video$n")
+                    if (video.isNotEmpty()) androidx.compose.ui.viewinterop.AndroidView({ context ->
+                        android.widget.VideoView(context).apply {
+                            setVideoURI(android.net.Uri.parse(video))
+                            setOnPreparedListener { it.isLooping = true; it.setVolume(0f, 0f); start() }
+                            setOnErrorListener { _, _, _ -> visibility = android.view.View.GONE; true }
+                        }
+                    }, Modifier.fillMaxSize())
+                    // طبقة شفافة فوق الصورة أو الفيديو عشان الضغطة تفتح الصفحة
+                    Box(Modifier.fillMaxSize().clickable { Haptic.tap(); go("offer/$n") })
+                    if (d.text("image$n").isEmpty() && video.isEmpty()) Text(d.text("title$n").ifEmpty { "عرض $n" },
                         Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(12.dp), fontSize = 20.sp)
                 }
             }
@@ -173,7 +190,8 @@ fun BannersAdmin(auth: com.google.firebase.auth.FirebaseAuth, store: FirebaseFir
             }
         }?.addOnFailureListener(::fail)
     }
-    fun choose(what: String) { target = what; pick.launch("image/*") }
+    fun choose(what: String) { target = what; pick.launch(if (what == "video") "video/*" else "image/*") }
+    var link by remember(n, d?.text("video$n")) { mutableStateOf(d?.text("video$n").orEmpty()) }
     val inside = products.filter { it.text("offerPage") == "$n" }
 
     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -198,6 +216,13 @@ fun BannersAdmin(auth: com.google.firebase.auth.FirebaseAuth, store: FirebaseFir
                     if (url.isNotEmpty()) TextButton({ save(key, "") }) { Text("مسح الصورة") }
                 }
             }
+        }
+
+        Section("فيديو أو حركة 3D (اختياري)") {
+            FilterChip(d?.text("three$n") == "1", { save("three", if (d?.text("three$n") == "1") "" else "1") }, { Text("🧊 حركة 3D على الصورة") })
+            Field(link, "لينك فيديو مباشر (mp4)") { link = it }
+            Button({ save("video", link.trim()) }, Modifier.fillMaxWidth()) { Text("حفظ الفيديو (فاضي = من غير فيديو)") }
+            OutlinedButton({ choose("video") }, Modifier.fillMaxWidth()) { Text("🎬 رفع فيديو من الموبايل") }
         }
 
         Section("٢. منتجات البنر (${inside.size})") {
