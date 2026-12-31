@@ -941,7 +941,7 @@ private fun SouqDesign(auth: FirebaseAuth, db: FirebaseFirestore) {
                 if (r != "settings") Toggle2("tab:$r", "إظهار $t")
             }
         }
-        Group("👁️ إظهار وإخفاء") { Toggle2("search", "البحث"); Toggle2("ai", "المساعد الذكي"); Toggle2("chat", "زر المحادثة") }
+        Group("👁️ إظهار وإخفاء") { Toggle2("sound", "أصوات الأزرار"); Toggle2("search", "البحث"); Toggle2("ai", "المساعد الذكي"); Toggle2("chat", "زر المحادثة") }
         Group("↕️ أقسام الرئيسية وترتيبها") {
             val labels = mapOf("ads" to "الإعلانات", "offers" to "عروض اليوم", "banner" to "البنر العلوي", "food" to "المأكولات",
                 "cats" to "الأقسام", "promos" to "كروت الخصم والشحن", "best" to "الأكثر مبيعاً", "new" to "وصل حديثاً", "banner2" to "البنر السفلي",
