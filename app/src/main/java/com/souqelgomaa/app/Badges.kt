@@ -27,11 +27,13 @@ fun ProductBadges(p: Product, modifier: Modifier = Modifier) = FlowRow(modifier.
     val tags = listOfNotNull(
         (Config.t("badgeBest", "الأكثر مبيعاً") to Color(0xFFFFCA28)).takeIf { p.extra["isBest"] == "true" && Config.shows("badge:best") },
         (Config.t("badgeNew", "وصل حديثاً") to Color(0xFF0F4D36)).takeIf { p.extra["isNew"] == "true" && Config.shows("badge:new") },
-        (Config.t("badgeToday", "عرض اليوم") to red).takeIf { off && Config.shows("badge:today") },
+        (Config.t("badgeToday", "عرض اليوم") to red).takeIf { p.extra["isToday"] == "true" && Config.shows("badge:today") },
+        ("أعلى سعراً" to Color(0xFF5E35B1)).takeIf { p.extra["isTop"] == "true" },
+        ("أقل سعراً" to Color(0xFF00796B)).takeIf { p.extra["isLow"] == "true" },
         if (off && Config.shows("badge:sale")) "خصم ${Math.round((1 - p.sale / p.price) * 100)}%" to red else null)
     tags.forEach { (label, color) ->
         Text(label, Modifier.clip(RoundedCornerShape(50)).background(color)
-            .clickable { if (color != red) TagPage.go(if (color == Color(0xFFFFCA28)) "tag/best" else "tag/new") else TagPage.go("list/offers") }.padding(horizontal = 6.dp),
+            .clickable { when (color) { Color(0xFFFFCA28) -> TagPage.go("tag/best"); Color(0xFF0F4D36) -> TagPage.go("tag/new"); red -> TagPage.go("list/offers") } }.padding(horizontal = 6.dp),
             color = if (color == Color(0xFFFFCA28)) Color.Black else Color.White, fontSize = 10.sp)
     }
 }
