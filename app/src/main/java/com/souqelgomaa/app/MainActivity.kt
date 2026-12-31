@@ -355,7 +355,7 @@ fun App() {
         },
         bottomBar = {
             NavigationBar(Modifier.clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)), containerColor = MaterialTheme.colorScheme.surface) {
-                bottom.filter { it.first == "friday" || it in panels || Config.shows("tab:${it.first}") }.forEach { (r, baseLabel, baseIcon) ->
+                bottom.filter { (it.first == "friday" && Config.shows("tab:friday")) || it in panels || Config.shows("tab:${it.first}") }.forEach { (r, baseLabel, baseIcon) ->
                     val label = Config.t("tab:$r", baseLabel)
                     val custom = Config.texts["icon:tab:$r"].orEmpty()
                     val vector = mapOf("home" to Icons.Filled.Home, "food" to Icons.Filled.List, "all" to Icons.Filled.Menu, "favs" to Icons.Filled.FavoriteBorder,
@@ -550,7 +550,7 @@ private fun HomeContent(open: (String) -> Unit, go: (String) -> Unit) {
             if (about) AlertDialog(onDismissRequest = { about = false }, title = { Text("عن المتجر") },
                 text = { Text(Config.about) },
                 confirmButton = { TextButton({ about = false }) { Text("إغلاق") } })
-            Column(Modifier.fillMaxWidth().padding(top = 12.dp).background(MaterialTheme.colorScheme.surface).padding(16.dp),
+            if (Config.shows("footer")) Column(Modifier.fillMaxWidth().padding(top = 12.dp).background(MaterialTheme.colorScheme.surface).padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(Config.t("footerTitle", "🚚 توصيل للمنزل"), color = MaterialTheme.colorScheme.onSurface)
                 Text("خدمة العملاء", color = MaterialTheme.colorScheme.onSurface, fontSize = 20.sp, modifier = Modifier.padding(8.dp))
