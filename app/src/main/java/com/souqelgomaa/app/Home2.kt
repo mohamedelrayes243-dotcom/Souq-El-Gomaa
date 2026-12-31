@@ -68,11 +68,11 @@ fun TopBar(back: (() -> Unit)?, go: (String) -> Unit, route: String, counts: Map
                     fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.souq_logo), Config.name,
+            if (Config.shows("hdr:logo")) androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.souq_logo), Config.name,
                 Modifier.fillMaxWidth().height(48.dp), contentScale = ContentScale.Fit)
         }
-        ThemeButton()
-        listOf("messages" to Icons.Filled.Email, "notifications" to Icons.Filled.Notifications).forEach { (r, icon) ->
+        if (Config.shows("hdr:theme")) ThemeButton()
+        listOf("messages" to Icons.Filled.Email, "notifications" to Icons.Filled.Notifications).filter { Config.shows("hdr:${it.first}") }.forEach { (r, icon) ->
             val n = counts[r] ?: 0
             IconButton({ Haptic.tap(); go(r) }, Modifier.padding(2.dp).size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.background)) {
                 BadgedBox(badge = { if (n > 0) Badge(containerColor = Color(0xFFD32F2F), contentColor = Color.White) { Text("$n") } }) {
