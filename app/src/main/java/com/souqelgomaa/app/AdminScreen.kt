@@ -484,7 +484,7 @@ fun AdminScreen() {
                 20 -> item { AdminRestaurants(auth, db, true) }
                 21 -> item { BannerAdmin(auth, db) }
                 22 -> item { AccountsAdmin(db) }
-                25 -> item { BannersAdmin(db, products) }
+                25 -> item { BannersAdmin(auth, db, products) }
                 26 -> item { TagsAdmin(products) }
                 24 -> item { CouponsAdmin(db) }
                 23 -> item { AreasAdmin(db, data["couriers"].orEmpty()) }
@@ -943,18 +943,29 @@ private fun SouqDesign(auth: FirebaseAuth, db: FirebaseFirestore) {
                 if (r != "settings") Toggle2("tab:$r", "إظهار $t")
             }
         }
-        Group("👁️ إظهار وإخفاء") { Toggle2("sound", "أصوات الأزرار"); Toggle2("search", "البحث"); Toggle2("ai", "المساعد الذكي"); Toggle2("chat", "زر المحادثة") }
+        Group("👁️ إظهار وإخفاء") {
+            listOf("hdr:logo" to "اللوجو", "search" to "البحث", "hdr:theme" to "زرار الوضع الليلي", "hdr:messages" to "أيقونة الرسائل",
+                "hdr:notifications" to "أيقونة الإشعارات", "tab:friday" to "عروض الجمعة", "tab:favs" to "المفضلة", "tab:cart" to "السلة",
+                "footer" to "آخر الصفحة (خدمة العملاء وعن المتجر)", "support" to "زرار خدمة العملاء العايم", "ai" to "المساعد الذكي",
+                "chat" to "زر المحادثة", "sound" to "أصوات الأزرار").forEach { (k, l) -> Toggle2(k, l) }
+        }
         Group("↕️ أقسام الرئيسية وترتيبها") {
-            val labels = mapOf("ads" to "الإعلانات", "offers" to "عروض اليوم", "banner" to "البنر العلوي", "food" to "المأكولات",
-                "cats" to "الأقسام", "promos" to "كروت الخصم والشحن", "best" to "الأكثر مبيعاً", "new" to "وصل حديثاً", "banner2" to "البنر السفلي",
-                "tall1" to "بنر طولي 1", "tall2" to "بنر طولي 2", "tall3" to "بنر طولي 3", "products" to "المنتجات", "offersbanner" to "بنر عروض اليوم")
+            val labels = mapOf("ship" to "🚚 شريط الشحن المجاني", "tiles" to "🏬 المربعات التلاتة", "banner" to "🖼️ البنر الرئيسي",
+                "cats" to "🗂️ صف الأقسام", "offerstrip" to "🎯 بنرات العروض الطولية", "products" to "📦 المنتجات", "offers" to "🔥 منتجات عروض اليوم",
+                "promos" to "🏷️ كارت الخصم وكارت الشحن", "ads" to "📢 الإعلانات", "offersbanner" to "🔥 بنر عروض اليوم",
+                "food" to "🍔 بنر المأكولات", "banner2" to "🖼️ البنر السفلي", "tall1" to "🖼️ الصور الطولية القديمة")
+            Text("الترتيب من فوق لتحت زي ما العميل بيشوفه")
             Config.order.forEachIndexed { i, key ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(labels[key] ?: key, Modifier.weight(1f))
+                    Column(Modifier.weight(1f)) {
+                        Text(labels[key] ?: key)
+                        val empty = key == "ship" && Config.texts["freeShipOver"].isNullOrBlank()
+                        Text(if (!Config.shows(key)) "مخفي" else if (empty) "فاضي: اكتب حد الشحن المجاني" else "ظاهر", fontSize = 11.sp, color = Color.Gray)
+                    }
                     fun move(to: Int) {
                         val list = Config.order.toMutableList()
                         java.util.Collections.swap(list, i, to)
-                        save(mapOf("order2" to list))
+                        save(mapOf("order3" to list))
                     }
                     TextButton({ move(i - 1) }, enabled = i > 0) { Text("▲") }
                     TextButton({ move(i + 1) }, enabled = i < Config.order.lastIndex) { Text("▼") }
