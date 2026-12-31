@@ -1,5 +1,8 @@
 package com.souqelgomaa.app
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.outlined.ShoppingCart
+import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -37,4 +40,11 @@ fun MainTiles(go: (String) -> Unit) = Row(Modifier.fillMaxWidth().padding(8.dp),
             }
         }
     }
+}
+
+@Composable
+fun CartButton(p: Product) = androidx.compose.foundation.layout.Box(
+    Modifier.size(34.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFFE9EBEC))
+        .clickable { addToCart(p) }, contentAlignment = androidx.compose.ui.Alignment.Center) {
+    androidx.compose.material3.Icon(Icons.Outlined.ShoppingCart, "أضف للسلة", Modifier.size(19.dp), tint = Color(0xFF4A4F52))
 }
