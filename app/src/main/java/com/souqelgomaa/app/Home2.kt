@@ -212,9 +212,9 @@ fun PromoCards(go: (String) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(8.dp).height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf("promo1", "promo2").filter { Config.shows("${it}card") }.forEach { key ->
             val first = key == "promo1"
-            val ink = if (first) Color.White else Color(0xFF0B3D2E)
+            val ink = MaterialTheme.colorScheme.onSurface
             val image = Config.texts["${key}Image"].orEmpty()
-            Card(Modifier.weight(1f).fillMaxHeight(), colors = CardDefaults.cardColors(containerColor = if (first) Green else Sun)) {
+            Card(Modifier.weight(1f).fillMaxHeight(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = androidx.compose.foundation.BorderStroke(1.dp, Green)) {
                 Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     if (image.isNotBlank()) AsyncImage(image, null, Modifier.fillMaxWidth().height(60.dp), contentScale = ContentScale.Fit)
@@ -223,7 +223,7 @@ fun PromoCards(go: (String) -> Unit) {
                     Text(Config.t(key, if (first) "خصومات تصل إلى 70%" else "شحن سريع لباب البيت"), color = ink,
                         fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     Button({ go(if (first) "all" else "all") }, colors = ButtonDefaults.buttonColors(
-                        containerColor = if (first) Color.White else Green, contentColor = if (first) Green else Color.White)) {
+                        containerColor = Green, contentColor = Color.White)) {
                         Text(Config.t("${key}Button", if (first) "تسوق الآن ←" else "اعرف المزيد ←"), fontSize = 12.sp)
                     }
                 }
