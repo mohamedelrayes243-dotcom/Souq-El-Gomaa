@@ -779,10 +779,20 @@ private fun SouqDesign(auth: FirebaseAuth, db: FirebaseFirestore) {
     fun image(to: String) { target = to; pick.launch("image/*") }
     fun show(key: String, on: Boolean) = save(mapOf("hidden" to if (on) Config.hidden - key else Config.hidden + key))
 
+    var page by remember { mutableStateOf("الرئيسية") }
     @Composable
     fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
         var open by remember { mutableStateOf(false) }
-        Card(Modifier.fillMaxWidth()) {
+        val of = when {
+            "المأكولات" in title || "البنر الرئيسي" in title || listOf("البنر السفلي", "الشحن", "الإعلانات", "مربعات", "الطولية", "كروت", "أقسام الرئيسية").any { it in title } -> "الرئيسية"
+            "صفحة المطاعم" in title -> "المطاعم"
+            "السوبر ماركت" in title -> "السوبر ماركت"
+            "ترتيب الأقسام" in title -> "الأقسام"
+            "السلة" in title -> "السلة"
+            "الدخول" in title -> "التسجيل"
+            else -> "المتجر كله"
+        }
+        if (of == page) Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text((if (open) "▼ " else "◀ ") + title, Modifier.fillMaxWidth().clickable { open = !open }.padding(4.dp), fontSize = 18.sp)
                 Text(listOf("بيانات" to "اسم المتجر وأرقامه ونبذة عنه", "اللون" to "لون التطبيق والشعار",
@@ -821,13 +831,23 @@ private fun SouqDesign(auth: FirebaseAuth, db: FirebaseFirestore) {
     @Composable
     fun OnePicture(key: String, label: String) {
         Big("🖼️ $label") { image(key) }
+        Config.texts[key]?.takeIf { it.isNotBlank() }?.let { coil.compose.AsyncImage(it, label, Modifier.fillMaxWidth().height(100.dp)) }
         if (!Config.texts[key].isNullOrBlank()) TextButton({ save(mapOf("texts" to mapOf(key to ""))) }) { Text("🗑️ حذف $label") }
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (busy) Text("جاري رفع الصورة...")
-        Text("⚙️ المتجر نفسه", Modifier.padding(top = 8.dp), fontSize = 19.sp, color = Green)
+        Text("اختار الصفحة اللي عايز تعدلها")
+        Row(Modifier.horizontalScroll(rememberScrollState())) {
+            listOf("الرئيسية", "المطاعم", "السوبر ماركت", "الأقسام", "السلة", "التسجيل", "المتجر كله").forEach { p ->
+                FilterChip(page == p, { page = p }, { Text(p) }, Modifier.padding(3.dp))
+            }
+        }
+        Group("🖼️ البنر الرئيسي (الصور ومدتها)") { BannerAdmin(auth, db) }
+        Group("🍔 بنر المأكولات في الرئيسية") { OnePicture("foodImage", "صورة بنر المأكولات"); Words("foodButton", "كلام الزرار") }
+        Group("🛒 كلام السلة") { Words("cartEmpty", "السلة الفاضية: العنوان") }
+        Group("🔑 شاشة الدخول") { Words("loginSub", "الجملة تحت اللوجو") }
         Group("🏪 بيانات المتجر") {
             Edit("اسم المتجر", Config.name) { save(mapOf("name" to it)) }
             Edit("رقم خدمة العملاء", Config.phone) { save(mapOf("phone" to it)) }
@@ -842,11 +862,9 @@ private fun SouqDesign(auth: FirebaseAuth, db: FirebaseFirestore) {
             }
             Big("🖼️ تغيير الشعار") { image("logo") }
         }
-        Text("🏠 الشاشة الرئيسية: الصور والإعلانات", Modifier.padding(top = 8.dp), fontSize = 19.sp, color = Green)
         Group("🖼️ البنر السفلي") { Pictures("slides2", Config.slides2) }
-        Group("🖼️ بنر المطاعم والسوبر ماركت") {
-            listOf("food" to "المطاعم", "market" to "السوبر ماركت").forEach { (k, l) ->
-                Text("صفحة $l", fontSize = 17.sp)
+        listOf(Triple("food", "المطاعم", "🍽️ بنر صفحة المطاعم"), Triple("market", "السوبر ماركت", "🧺 بنر السوبر ماركت")).forEach { (k, l, title) ->
+            Group(title) {
                 Words("${k}Title", "اسم الصفحة"); Words("${k}BannerTitle", "عنوان البنر")
                 Words("${k}BannerText", "الكلام اللي تحته"); Words("${k}BannerButton", "كلام الزرار")
                 OnePicture("${k}BannerImage", "صورة بنر $l")
@@ -854,7 +872,6 @@ private fun SouqDesign(auth: FirebaseAuth, db: FirebaseFirestore) {
         }
         Group("🚚 الشحن المجاني") { Words("freeShipOver", "الشحن مجاني للطلبات من (بالجنيه) — فاضي = مقفول") }
         Group("📢 الإعلانات المدفوعة") { Words("hourPrice", "سعر ساعة الإعلان بالجنيه"); Words("dayPrice", "سعر يوم الإعلان بالجنيه"); Toggle2("tiles", "مربعين الإعلانات") }
-        Text("🛍️ الأقسام والمتاجر", Modifier.padding(top = 8.dp), fontSize = 19.sp, color = Green)
         Group("🗂️ ترتيب الأقسام") {
             Row { listOf("يدوي" to "manual", "الأكثر طلباً" to "popular").forEach { (label, v) ->
                 FilterChip((Config.texts["catSort"] ?: "manual") == v, { save(mapOf("texts" to mapOf("catSort" to v))) }, { Text(label) }, Modifier.padding(3.dp)) } }
@@ -904,7 +921,6 @@ private fun SouqDesign(auth: FirebaseAuth, db: FirebaseFirestore) {
                 OnePicture("${key}Image", "صورة $label")
             }
         }
-        Text("📝 الكتابة والقوائم", Modifier.padding(top = 8.dp), fontSize = 19.sp, color = Green)
         Group("✏️ العناوين والنصوص") {
             Words("marketTitle", "عنوان صفحة السوبر ماركت"); Words("cartEmpty", "السلة الفاضية: العنوان"); Words("cartEmptySub", "السلة الفاضية: السطر التاني")
             Words("loginSub", "الجملة في شاشة الدخول")
