@@ -1,6 +1,8 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package com.souqelgomaa.app
 
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.slideInVertically
@@ -197,6 +199,7 @@ object Store {
     }
     fun fav(id: String) {
         Haptic.tap()
+        if (id !in favs) { FlyHeart.launch(); Sound.play(1320) }
         favs = if (id in favs) favs - id else favs + id
         persist(); push()
     }
@@ -263,6 +266,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) openFrom(intent)
         setContent {
             Haptic.view = androidx.compose.ui.platform.LocalView.current
+            FlyingHeart(0)
             val colors = if (dark) darkColorScheme(primary = Color(0xFF4FCB9F))
                          else lightColorScheme(primary = Green, onSurface = Color(0xFF111111), onBackground = Color(0xFF111111),
                              secondaryContainer = Color(0xFFEFF1F1), onSecondaryContainer = Color(0xFF111111), surface = Color.White, background = Color(0xFFF7F8F8), surfaceVariant = Color.White, surfaceContainer = Color.White)
@@ -340,7 +344,7 @@ fun App() {
     // تصغير كل العناصر شوية عشان الشاشة ما تبقاش مليانة
     val d = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(d.density * (Config.texts["scale"]?.toFloatOrNull() ?: 0.95f), d.fontScale)) {
-    Scaffold(
+    Scaffold(modifier = Modifier.trackTap(), 
         topBar = {
             Header(back = if (tabs.none { it.first == route }) ({ nav.popBackStack(); Unit }) else null,
                 go = { r -> go(r) },
@@ -355,8 +359,14 @@ fun App() {
                         "cart" to Icons.Filled.ShoppingCart, "settings" to Icons.Filled.Person, "orders" to Icons.Filled.DateRange)[r]
                     val count = if (r == "cart") Store.cart.size else if (r == "favs") Store.favs.size else panelCount(r)
                     val on = route == r
+                    val root = androidx.compose.ui.platform.LocalView.current
                     val ink = if (on) Color.White else MaterialTheme.colorScheme.onSurface
-                    Column(Modifier.weight(1f).padding(horizontal = 3.dp).clip(RoundedCornerShape(18.dp))
+                    Column(Modifier.weight(1f).onGloballyPositioned {
+                        if (r == "favs") {
+                            val screen = IntArray(2).also { a -> root.getLocationOnScreen(a) }
+                            FlyHeart.target = it.positionInWindow() + androidx.compose.ui.geometry.Offset(screen[0] + it.size.width / 2f, screen[1] + it.size.height / 3f)
+                        }
+                    }.padding(horizontal = 3.dp).clip(RoundedCornerShape(18.dp))
                         .background(if (on) Green else Color.Transparent).clickable { Haptic.tap(); go(r) }.padding(vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally) {
                         BadgedBox(modifier = Modifier.countBounce(count, on), badge = { if (count > 0) Badge { Text("$count") } }) {
