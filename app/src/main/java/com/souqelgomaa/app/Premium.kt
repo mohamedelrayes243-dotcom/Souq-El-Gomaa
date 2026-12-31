@@ -30,9 +30,9 @@ import androidx.compose.ui.unit.dp
 object Haptic {
     var view: View? = null
     private fun run(type: Int) { view?.performHapticFeedback(type) }
-    fun tap() = run(HapticFeedbackConstants.KEYBOARD_TAP)
-    fun success() = run(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.CONTEXT_CLICK)
-    fun error() = run(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)
+    fun tap() { run(HapticFeedbackConstants.KEYBOARD_TAP); Sound.play(660) }
+    fun success() = Sound.play(990).also { run(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.CONTEXT_CLICK) }
+    fun error() = Sound.play(220).also { run(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS) }
 }
 
 // الكارت بيصغر سِنة وهو مضغوط
