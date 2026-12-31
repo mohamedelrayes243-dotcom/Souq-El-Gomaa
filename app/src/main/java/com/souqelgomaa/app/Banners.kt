@@ -107,6 +107,28 @@ private fun OfferCard(p: Product, open: (String) -> Unit, modifier: Modifier) =
         }
     }
 
+// أرقام عربي ← إنجليزي عشان السعر يتقرأ
+private fun number(s: String) = s.trim().map { if (it.isDigit()) Character.digit(it, 10).toString() else if (it == '٫' || it == ',') "." else it.toString() }
+    .joinToString("").toDoubleOrNull()
+
+private val TAGS = listOf("isTop" to "أعلى سعراً", "isLow" to "أقل سعراً", "isBest" to "الأكثر مبيعاً", "isToday" to "عرض اليوم")
+
+@Composable
+private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) =
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(2.dp)) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Green)
+            content()
+        }
+    }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TagChips(on: (String) -> Boolean, toggle: (String) -> Unit) = FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    TAGS.forEach { (field, label) -> FilterChip(on(field), { toggle(field) }, { Text(label) }) }
+}
+
 @Composable
 fun BannersAdmin(auth: com.google.firebase.auth.FirebaseAuth, store: FirebaseFirestore, products: List<DocumentSnapshot>) {
     val c = LocalContext.current
@@ -118,6 +140,10 @@ fun BannersAdmin(auth: com.google.firebase.auth.FirebaseAuth, store: FirebaseFir
     var name by remember { mutableStateOf("") }
     var price by remember { mutableStateOf("") }
     var sale by remember { mutableStateOf("") }
+    var stock by remember { mutableStateOf("100") }
+    var tags by remember { mutableStateOf(setOf<String>()) }
+    var search by remember { mutableStateOf("") }
+    var existing by remember { mutableStateOf(false) }
     val d = bannersDoc(store)
     var title by remember(n, d?.text("title$n")) { mutableStateOf(d?.text("title$n").orEmpty()) }
     fun fail(e: Exception) = c.toast("تعذر: ${e.message}")
@@ -125,8 +151,15 @@ fun BannersAdmin(auth: com.google.firebase.auth.FirebaseAuth, store: FirebaseFir
         store.collection("settings").document("banners").set(mapOf("$key$n" to value), SetOptions.merge())
             .addOnSuccessListener { c.toast("اتحفظ") }.addOnFailureListener(::fail)
     }
+    // منتجات اتضافت قبل كده من غير تفعيل
+    LaunchedEffect(products) {
+        products.filter { it.text("offerPage").isNotEmpty() && it.getBoolean("active") == null }
+            .forEach { it.reference.update("active", true) }
+    }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) auth.currentUser?.getIdToken(false)?.addOnSuccessListener { token ->
+        val user = auth.currentUser
+        if (uri != null && user == null) c.toast("سجل دخول المدير تاني")
+        if (uri != null) user?.getIdToken(false)?.addOnSuccessListener { token ->
             busy = true
             scope.launch {
                 try {
@@ -138,51 +171,108 @@ fun BannersAdmin(auth: com.google.firebase.auth.FirebaseAuth, store: FirebaseFir
                 } catch (e: Exception) { fail(e) }
                 busy = false
             }
-        }
+        }?.addOnFailureListener(::fail)
     }
     fun choose(what: String) { target = what; pick.launch("image/*") }
-    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val inside = products.filter { it.text("offerPage") == "$n" }
+
+    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("اختار البنر اللي هتعدله (✅ = فيه محتوى)")
         Row(Modifier.horizontalScroll(rememberScrollState())) {
-            (1..10).forEach { k -> FilterChip(n == k, { n = k }, { Text("بنر $k") }, Modifier.padding(2.dp)) }
+            (1..10).forEach { k ->
+                val used = d?.text("image$k").orEmpty().isNotEmpty() || products.any { it.text("offerPage") == "$k" }
+                FilterChip(n == k, { n = k; search = ""; existing = false }, { Text("بنر $k" + if (used) " ✅" else "") }, Modifier.padding(2.dp))
+            }
         }
-        if (busy) Text("⏳ جاري رفع الصورة...")
-        if (d?.text("image$n").orEmpty().startsWith("data:")) Text("⚠️ الصورة القديمة مش بتظهر، ارفعها تاني")
-        Field(title, "اسم صفحة العرض") { title = it }
-        Big("💾 حفظ الاسم") { save("title", title.trim()) }
-        Big("🖼️ صورة البنر الطولي") { choose("image") }
-        Big("🖼️ صورة أعلى الصفحة") { choose("header") }
-        d?.text("image$n")?.takeIf { it.isNotEmpty() }?.let {
-            AsyncImage(it, null, Modifier.height(160.dp))
-            TextButton({ save("image", "") }) { Text("🗑️ إخفاء البنر") }
+        if (busy) { LinearProgressIndicator(Modifier.fillMaxWidth()); Text("⏳ جاري رفع الصورة...") }
+
+        Section("١. شكل البنر رقم $n") {
+            Field(title, "اسم العرض") { title = it }
+            Button({ save("title", title.trim()) }, Modifier.fillMaxWidth()) { Text("حفظ الاسم") }
+            listOf("image" to "صورة الرئيسية (طولية)", "header" to "صورة جوه الصفحة (عرضية)").forEach { (key, label) ->
+                val url = d?.text("$key$n").orEmpty()
+                Text(label)
+                if (url.isNotEmpty()) AsyncImage(url, label, Modifier.fillMaxWidth().height(130.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton({ choose(key) }) { Text(if (url.isEmpty()) "📷 رفع" else "📷 تغيير") }
+                    if (url.isNotEmpty()) TextButton({ save(key, "") }) { Text("مسح الصورة") }
+                }
+            }
         }
-        Text("➕ منتج جديد في الصفحة", fontSize = 18.sp)
-        Field(name, "اسم المنتج") { name = it }
-        Field(price, "السعر قبل الخصم") { price = it }
-        Field(sale, "السعر بعد الخصم") { sale = it }
-        Big(if (picture.isEmpty()) "📷 صورة المنتج" else "✅ الصورة جاهزة") { choose("product") }
-        Big("إضافة المنتج") {
-            val before = price.toDoubleOrNull()
-            val after = sale.toDoubleOrNull()
-            if (name.isBlank() || picture.isEmpty() || before == null || after == null || after <= 0 || after > before) c.toast("راجع الاسم والصورة والسعرين")
-            else store.collection("products").add(mapOf("name" to name.trim(), "price" to before, "offerPrice" to after,
-                "offerPage" to "$n", "imageUrl" to picture, "stock" to 100, "categoryId" to "", "categoryName" to title,
-                "description" to "", "createdAt" to FieldValue.serverTimestamp()))
-                .addOnSuccessListener { name = ""; price = ""; sale = ""; picture = ""; c.toast("اتضاف (الكمية 100)") }.addOnFailureListener(::fail)
+
+        Section("٢. منتجات البنر (${inside.size})") {
+            if (inside.isEmpty()) Text("لسه مفيش منتجات. ضيف من تحت 👇")
+            inside.forEach { p ->
+                key(p.id) {
+                    var offer by remember { mutableStateOf(p.get("offerPrice")?.toString().orEmpty()) }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AsyncImage(p.text("imageUrl").ifEmpty { p.text("image") }, null, Modifier.size(56.dp))
+                        Text("${p.text("name")}\nقبل الخصم: ${p.get("price")}", Modifier.weight(1f))
+                    }
+                    Field(offer, "السعر بعد الخصم") { offer = it }
+                    TagChips({ p.getBoolean(it) == true }) { p.reference.update(it, p.getBoolean(it) != true).addOnFailureListener(::fail) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton({
+                            val v = number(offer)
+                            if (v == null || v <= 0) c.toast("اكتب سعر صحيح")
+                            else p.reference.update("offerPrice", v, "active", true).addOnSuccessListener { c.toast("اتحفظ") }.addOnFailureListener(::fail)
+                        }) { Text("حفظ السعر") }
+                        TextButton({ p.reference.update("offerPage", "", "offerPrice", 0).addOnFailureListener(::fail) }) { Text("شيله من البنر") }
+                    }
+                    HorizontalDivider()
+                }
+            }
         }
-        Text("منتجات موجودة: اكتب سعر العرض وضيفها", fontSize = 18.sp)
-        products.forEach { p ->
-            key(p.id, n) {
-                val inside = p.text("offerPage") == "$n"
-                var offer by remember { mutableStateOf("") }
-                Text("${p.text("name")} — ${p.text("price")}" + if (inside) " ← ${p.text("offerPrice")} ✅" else "")
-                if (inside) TextButton({ p.reference.update("offerPage", "", "offerPrice", 0).addOnFailureListener(::fail) }) { Text("شيله من الصفحة") }
-                else Row {
-                    OutlinedTextField(offer, { offer = it }, Modifier.weight(1f), singleLine = true, label = { Text("سعر العرض") })
-                    TextButton({
-                        val v = offer.toDoubleOrNull()
-                        if (v == null || v <= 0) c.toast("اكتب سعر صحيح")
-                        else p.reference.update("offerPage", "$n", "offerPrice", v).addOnFailureListener(::fail)
-                    }) { Text("إضافة") }
+
+        Section("٣. إضافة منتج جديد") {
+            Button({ choose("product") }, Modifier.fillMaxWidth()) { Text(if (picture.isEmpty()) "📷 صورة المنتج" else "✅ الصورة جاهزة (تغيير)") }
+            if (picture.isNotEmpty()) AsyncImage(picture, null, Modifier.fillMaxWidth().height(120.dp))
+            Field(name, "اسم المنتج") { name = it }
+            Field(price, "السعر قبل الخصم") { price = it }
+            Field(sale, "السعر بعد الخصم (فاضي = من غير خصم)") { sale = it }
+            Field(stock, "الكمية") { stock = it }
+            Text("الإشعارات اللي على الكارت")
+            TagChips({ it in tags }) { tags = if (it in tags) tags - it else tags + it }
+            Button({
+                val before = number(price)
+                val after = if (sale.isBlank()) before else number(sale)
+                val count = number(stock)?.toInt()
+                val problem = when {
+                    busy -> "استنى الصورة ترفع"
+                    picture.isEmpty() -> "ارفع صورة المنتج"
+                    name.isBlank() -> "اكتب اسم المنتج"
+                    before == null || before <= 0 -> "اكتب السعر قبل الخصم"
+                    after == null || after <= 0 || after > before -> "السعر بعد الخصم لازم يكون أقل من قبله"
+                    count == null || count < 0 -> "اكتب الكمية"
+                    else -> null
+                }
+                if (problem != null) c.toast(problem)
+                else {
+                    busy = true
+                    val data = mutableMapOf<String, Any>("name" to name.trim(), "price" to before!!, "offerPrice" to after!!,
+                        "offerPage" to "$n", "image" to picture, "imageUrl" to picture, "stock" to count!!, "active" to true,
+                        "showOnHome" to true, "categoryId" to "", "categoryName" to title, "description" to "",
+                        "discountActive" to false, "createdAt" to FieldValue.serverTimestamp())
+                    tags.forEach { data[it] = true }
+                    store.collection("products").add(data).addOnSuccessListener {
+                        busy = false; name = ""; price = ""; sale = ""; picture = ""; tags = emptySet(); c.toast("اتضاف في بنر $n")
+                    }.addOnFailureListener { busy = false; fail(it) }
+                }
+            }, Modifier.fillMaxWidth()) { Text("➕ إضافة المنتج للبنر $n") }
+        }
+
+        Section("٤. أو ضيف منتج موجود في المتجر") {
+            TextButton({ existing = !existing }) { Text(if (existing) "▲ إخفاء" else "▼ عرض المنتجات") }
+            if (existing) {
+                Field(search, "بحث بالاسم") { search = it }
+                products.filter { it.text("offerPage") != "$n" && it.text("name").contains(search.trim(), true) }.take(30).forEach { p ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${p.text("name")} — ${p.get("price")}", Modifier.weight(1f))
+                        TextButton({
+                            p.reference.update("offerPage", "$n", "offerPrice", 0)
+                                .addOnSuccessListener { c.toast("اتضاف، حدد سعر الخصم من قسم ٢") }.addOnFailureListener(::fail)
+                        }) { Text("➕ ضيف") }
+                    }
                 }
             }
         }
