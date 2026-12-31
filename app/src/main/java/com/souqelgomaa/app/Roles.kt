@@ -277,8 +277,11 @@ fun CourierScreen(login: () -> Unit) = Gate("delivery", "مندوب", login) { u
     val cash = done.filter { it.text("pay") != "إنستاباي" }.sumOf { it.num("total") }
     var tab by remember { mutableStateOf(0) }
     fun tag(o: com.google.firebase.firestore.DocumentSnapshot) = "cr_${uid}_${o.id}"
-    val archived = mine.filter { tag(it) in Seen.hidden }
-    val finished = done.filter { tag(it) !in Seen.hidden }
+    // اللي اتسلم وعدى عليه يوم بيروح الأرشيف لوحده
+    fun gone(o: com.google.firebase.firestore.DocumentSnapshot) = tag(o) in Seen.hidden || o.getBoolean("courierArchived") == true ||
+        (o.getTimestamp("createdAt")?.toDate()?.time ?: Long.MAX_VALUE) < System.currentTimeMillis() - 86_400_000L
+    val archived = mine.filter { it.text("status") in listOf("delivered", "cancelled", "failed", "returned") && gone(it) }
+    val finished = done.filter { !gone(it) }
     val shown = when (tab) { 0 -> open; 1 -> current; 2 -> finished; else -> archived }
     LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
