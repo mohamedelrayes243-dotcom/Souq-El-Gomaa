@@ -492,6 +492,10 @@ fun AdminScreen() {
                 8 -> item { ManagerDiscounts(products.filter { matches(adminQ, it.text("name")) }.sortedBy { it.text("name") }) }
                 9 -> item { ManagerAds(auth, db) }
                 11 -> item {
+                    val closed = orders.filter { finished(it) && (it.text("deliveryId").isNotEmpty() || it.text("courierId").isNotEmpty()) }
+                    val waiting = closed.filter { it.getBoolean("courierArchived") != true }
+                    Text("🗄️ طلبات المناديب المؤرشفة: ${closed.size - waiting.size}")
+                    if (waiting.isNotEmpty()) Big("🗄️ أرشفة كل الطلبات القديمة (${waiting.size})") { flag(waiting, "courierArchived", true) }
                     CourierTable(data["couriers"].orEmpty().filter { matches(adminQ, it.text("name")) }.sortedBy { it.text("name") }, orders, ::fail)
                     CourierAreas(data["couriers"].orEmpty())
                 }
@@ -856,6 +860,13 @@ private fun SouqDesign(auth: FirebaseAuth, db: FirebaseFirestore) {
             Words("badgeDays", "المنتج يفضل «وصل حديثاً» كام يوم (14)")
         }
         Group("🔥 صورة عروض اليوم (أقسام الرئيسية)") { OnePicture("offersImage", "صورة عروض اليوم"); Words("conditionText", "كلام حالة المنتج") }
+        Group("📢 شريط الإعلانات (أقسام الرئيسية)") {
+            Toggle2("ticker", "إظهار الشريط"); Words("tickerText", "كلام الإعلان اللي بيتحرك")
+        }
+        Group("🔥 صفحة عروض الجمعة (أقسام الرئيسية)") {
+            Words("fridayTitle", "عنوان البنر"); Words("fridayText", "الكلام اللي تحته"); Words("fridayButton", "كلام الزرار")
+            OnePicture("fridayImage", "صورة بنر الجمعة")
+        }
         Group("🛒 كلام السلة") { Words("cartEmpty", "السلة الفاضية: العنوان") }
         Group("🔑 شاشة الدخول") { Words("loginSub", "الجملة تحت اللوجو") }
         Group("🏪 بيانات المتجر") {
