@@ -186,6 +186,11 @@ object Store {
     }
 
     fun qty(id: String, n: Int) {
+        val product = products.find { it.id == id.substringBefore("@").substringBefore("#") }
+        val picked = id.substringAfter("@", "")
+        val left = product?.let { if (picked.isEmpty()) null else variantLeft(it, picked) }
+        val more = n > (cart[id] ?: 0)
+        if (more && left != null && n > left) { Haptic.error(); return }
         if (n > 0) Haptic.tap()
         cart = if (n <= 0) cart - id else if (id in cart || cart.size < 30) cart + (id to minOf(n, 50)) else cart
         persist(); push()
@@ -962,9 +967,9 @@ fun Checkout(done: () -> Unit) {
                         "total" to Store.total() - Store.discount() + delivery, "subtotal" to Store.total(),
                         "coupon" to (if (Store.discount() > 0) Store.coupon?.text("code") else null),
                         "couponDiscount" to Store.discount(),
-                        "items" to lines.map { (p, n) -> mapOf("id" to p.id.substringBefore("#"), "name" to p.name, "price" to p.sale, "qty" to n, "quantity" to n,
+                        "items" to lines.map { (p, n) -> mapOf("id" to p.id.substringBefore("@").substringBefore("#"), "variant" to p.id.substringAfter("@", ""), "name" to p.name, "price" to p.sale, "qty" to n, "quantity" to n,
                             "merchantId" to owner(p), "offerRate" to p.offerRate) },
-                        "date" to java.text.DateFormat.getDateTimeInstance().format(Date()), "status" to "pending",
+                        "date" to java.text.DateFormat.getDateTimeInstance().format(Date()), "status" to "pending", "needsStock" to true,
                         "createdAt" to FieldValue.serverTimestamp()
                     ), area, lines.map { owner(it.first) }.filter { it.isNotEmpty() }.distinct(),
                         { lines.forEach { Store.qty(it.first.id, 0) }; Haptic.success(); Store.coupon?.reference?.update("usedCount", com.google.firebase.firestore.FieldValue.increment(1)); Store.coupon = null; c.toast("تم إرسال طلبك"); Store.coupon = null; done() },
