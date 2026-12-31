@@ -82,7 +82,7 @@ var sheet by mutableStateOf<String?>(null)
 fun addToCart(p: Product) {
     // منتج له أحجام: العميل يختار الحجم الأول
     if ((p.sizes.isNotEmpty() && "#" !in p.id) || (needsOptions(p) && "@" !in p.id)) { sheet = "product:${p.id}"; return }
-    Store.qty(p.id, (Store.cart[p.id] ?: 0) + 1); Haptic.success(); sheet = "cart"
+    Store.qty(p.id, (Store.cart[p.id] ?: 0) + 1); Haptic.success(); FlyHeart.launch(true)
 }
 fun Context.view(url: String) = runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     .onFailure { toast("مفيش تطبيق يفتح الرابط") }
@@ -113,9 +113,11 @@ fun product(d: DocumentSnapshot): Product {
         (start == null || !now.before(start.toDate())) && (end == null || !now.after(end.toDate()))
     val friday = d.num("fridayPrice")
     val sale = if (isFriday() && friday > 0 && friday < price) friday else if (!on) price else if (d.text("discountType") == "fixed") price - v else price * (1 - v / 100)
+    val offer = d.num("offerPrice")
+    val best = if (offer > 0 && offer < sale) offer else sale
     return Product(d.id, d.text("name"), d.text("imageUrl").ifEmpty { d.text("image") },
-        d.text("categoryId"), d.text("description"), price, Math.round(sale.coerceIn(0.0, maxOf(price, 0.0)) * 100) / 100.0,
-        listOf("categoryName", "brand", "rating", "stock", "specifications", "details", "restaurantId", "section", "merchantName", "recipe", "calories", "protein", "fat", "colors", "clothSizes", "fridayPrice", "variantStock").associateWith { d.text(it) }, d.text("merchantId"),
+        d.text("categoryId"), d.text("description"), price, Math.round(best.coerceIn(0.0, maxOf(price, 0.0)) * 100) / 100.0,
+        listOf("categoryName", "brand", "rating", "stock", "specifications", "details", "restaurantId", "section", "merchantName", "recipe", "calories", "protein", "fat", "colors", "clothSizes", "fridayPrice", "variantStock", "isNew", "isBest", "offerPage", "offerPrice").associateWith { d.text(it) }, d.text("merchantId"),
         d.get("offerRate")?.toString()?.toDoubleOrNull()?.takeIf { d.getTimestamp("offerEndAt")?.toDate()?.after(now) == true },
         d.text("unit"), readSizes(d.get("sizes")),
         (d.get("createdAt") as? com.google.firebase.Timestamp)?.seconds ?: 0L)
@@ -267,6 +269,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             Haptic.view = androidx.compose.ui.platform.LocalView.current
             FlyingHeart(0)
+            OrderCinema()
             val colors = if (dark) darkColorScheme(primary = Color(0xFF4FCB9F))
                          else lightColorScheme(primary = Green, onSurface = Color(0xFF111111), onBackground = Color(0xFF111111),
                              secondaryContainer = Color(0xFFEFF1F1), onSecondaryContainer = Color(0xFF111111), surface = Color.White, background = Color(0xFFF7F8F8), surfaceVariant = Color.White, surfaceContainer = Color.White)
@@ -362,9 +365,10 @@ fun App() {
                     val root = androidx.compose.ui.platform.LocalView.current
                     val ink = if (on) Color.White else MaterialTheme.colorScheme.onSurface
                     Column(Modifier.weight(1f).onGloballyPositioned {
-                        if (r == "favs") {
+                        if (r == "favs" || r == "cart") {
                             val screen = IntArray(2).also { a -> root.getLocationOnScreen(a) }
-                            FlyHeart.target = it.positionInWindow() + androidx.compose.ui.geometry.Offset(screen[0] + it.size.width / 2f, screen[1] + it.size.height / 3f)
+                            val spot = it.positionInWindow() + androidx.compose.ui.geometry.Offset(screen[0] + it.size.width / 2f, screen[1] + it.size.height / 3f)
+                            if (r == "cart") FlyHeart.cartTarget = spot else FlyHeart.target = spot
                         }
                     }.padding(horizontal = 3.dp).clip(RoundedCornerShape(18.dp))
                         .background(if (on) Green else Color.Transparent).clickable { Haptic.tap(); go(r) }.padding(vertical = 8.dp),
@@ -378,6 +382,7 @@ fun App() {
             }
         }
     ) { pad ->
+        TagPage.go = { r -> go(r) }
         val popup = sheet
         if (popup != null && (popup.startsWith("product:") || popup in listOf("cart", "notifications", "messages", "chat"))) {
             val p = Store.products.find { it.id == popup.substringAfter(":") }
@@ -430,6 +435,12 @@ fun App() {
             exitTransition = { fadeOut(spring(stiffness = Spring.StiffnessMedium)) }) {
             val open = { id: String -> sheet = "product:$id" }
             composable("home") { Home(open) { go(it) } }
+            composable("offer/{n}") { OfferPage(it.arguments?.getString("n").orEmpty(), open) }
+            composable("tag/{k}") { entry ->
+                val field = if (entry.arguments?.getString("k") == "best") "isBest" else "isNew"
+                ProductList(Store.products.filter { it.extra[field] == "true" }, open,
+                    header = { Text(if (field == "isBest") "الأكثر مبيعاً" else "وصل حديثاً", Modifier.padding(16.dp), fontSize = 20.sp) })
+            }
             composable("friday") { ProductList(Store.products.filter(::inStore).filter { (it.extra["fridayPrice"]?.toDoubleOrNull() ?: 0.0) > 0 }, open,
                 header = { Text(if (isFriday()) "🔥 عروض الجمعة شغالة النهارده" else "🔥 أسعار العروض بتتفعل يوم الجمعة", Modifier.padding(16.dp), fontSize = 18.sp) }) }
             composable("cats") {
@@ -524,8 +535,13 @@ fun Header(back: (() -> Unit)?, go: (String) -> Unit, route: String) {
 }
 
 @Composable
-fun Home(open: (String) -> Unit, go: (String) -> Unit) {
-    if (!Store.loaded) { SkeletonHome(); return }
+fun Home(open: (String) -> Unit, go: (String) -> Unit) =
+    androidx.compose.animation.Crossfade(Store.loaded, animationSpec = androidx.compose.animation.core.tween(500), label = "handoff") {
+        if (it) HomeContent(open, go) else SkeletonHome()
+    }
+
+@Composable
+private fun HomeContent(open: (String) -> Unit, go: (String) -> Unit) {
     val c = LocalContext.current
     ProductList(Store.products.filter(::inStore).filter { p -> headerQuery.isNotBlank() && productMatches(headerQuery, p) ||
             Store.categories.any { it.id == p.category && headerQuery.isNotBlank() && it.name.contains(headerQuery.trim()) } },
@@ -938,6 +954,7 @@ fun Checkout(done: () -> Unit) {
                         placeholder = { Text(l) }, singleLine = i != 4, shape = RoundedCornerShape(14.dp))
                 }
                 AreaPicker(area) { area = it }
+        CheckoutProgress(f.count { it.trim().length >= 2 } + (if (area.isEmpty()) 0 else 1), f.size + 1)
                 LocationButton(location) { location = it }
             }
             Text("طريقة الدفع", Modifier.padding(vertical = 8.dp), fontWeight = FontWeight.Bold)
@@ -989,7 +1006,7 @@ fun Checkout(done: () -> Unit) {
                         "date" to java.text.DateFormat.getDateTimeInstance().format(Date()), "status" to "pending", "needsStock" to true,
                         "createdAt" to FieldValue.serverTimestamp()
                     ), area, lines.map { owner(it.first) }.filter { it.isNotEmpty() }.distinct(),
-                        { lines.forEach { Store.qty(it.first.id, 0) }; Haptic.success(); Store.coupon?.reference?.update("usedCount", com.google.firebase.firestore.FieldValue.increment(1)); Store.coupon = null; c.toast("تم إرسال طلبك"); Store.coupon = null; done() },
+                        { lines.forEach { Store.qty(it.first.id, 0) }; OrderShow.visible = true; Haptic.success(); Store.coupon?.reference?.update("usedCount", com.google.firebase.firestore.FieldValue.increment(1)); Store.coupon = null; c.toast("تم إرسال طلبك"); Store.coupon = null; done() },
                         { busy = false; Haptic.error(); c.toast("تعذر إرسال الطلب") })
                 }
             }
