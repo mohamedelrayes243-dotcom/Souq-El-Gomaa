@@ -78,6 +78,7 @@ fun SouqSections(open: (String) -> Unit, go: (String) -> Unit) {
         if (Config.shows("tiles")) AdTiles(open) { go(it) }
         if ("banner" !in Config.hidden) HeroBanner(go)
         if ("cats" !in Config.hidden) CategoryTiles(go)
+        OfferStrip(go)
         if (Config.shows("products")) HomeProducts(open, go)
         Config.order.filter { it !in Config.hidden }.forEach { key ->
             when (key) {
@@ -179,7 +180,11 @@ private fun HomeCard(p: Product, open: (String) -> Unit, modifier: Modifier) =
             }
             Text(p.name, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
             androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Text("${p.sale} ج.م", Modifier.weight(1f), fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
+                androidx.compose.foundation.layout.Row(Modifier.weight(1f), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
+                    Text("${p.sale} ج.م", fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1, color = Green)
+                    if (p.sale < p.price) Text("${p.price}", fontSize = 9.sp, maxLines = 1, color = Color.Gray,
+                        textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough)
+                }
                 CartButton(p)
             }
         }
