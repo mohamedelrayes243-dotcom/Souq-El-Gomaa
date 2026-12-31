@@ -847,6 +847,12 @@ private fun SouqDesign(auth: FirebaseAuth, db: FirebaseFirestore) {
         }
         Group("🖼️ البنر الرئيسي (الصور ومدتها)") { BannerAdmin(auth, db) }
         Group("🍔 بنر المأكولات في الرئيسية") { OnePicture("foodImage", "صورة بنر المأكولات"); Words("foodButton", "كلام الزرار") }
+        Group("🏷️ شارات المنتج (أقسام الرئيسية)") {
+            listOf("best" to "الأكثر مبيعاً", "new" to "وصل حديثاً", "today" to "عرض اليوم", "sale" to "نسبة الخصم").forEach { (k, l) -> Toggle2("badge:$k", "إظهار $l") }
+            Words("badgeBest", "كلمة الأكثر مبيعاً"); Words("badgeNew", "كلمة وصل حديثاً"); Words("badgeToday", "كلمة عرض اليوم")
+            Words("badgeDays", "المنتج يفضل «وصل حديثاً» كام يوم (14)")
+        }
+        Group("🔥 صورة عروض اليوم (أقسام الرئيسية)") { OnePicture("offersImage", "صورة عروض اليوم"); Words("conditionText", "كلام حالة المنتج") }
         Group("🛒 كلام السلة") { Words("cartEmpty", "السلة الفاضية: العنوان") }
         Group("🔑 شاشة الدخول") { Words("loginSub", "الجملة تحت اللوجو") }
         Group("🏪 بيانات المتجر") {
@@ -858,7 +864,7 @@ private fun SouqDesign(auth: FirebaseAuth, db: FirebaseFirestore) {
         }
         Group("🎨 اللون والشعار") {
             Row(Modifier.horizontalScroll(rememberScrollState())) {
-                listOf("أخضر" to "006B4F", "أسود" to "111111", "أزرق" to "0D47A1", "أحمر" to "B71C1C", "بنفسجي" to "4A148C")
+                listOf("لون المتجر" to "0F4D36", "أسود" to "111111", "أزرق" to "0D47A1", "أحمر" to "B71C1C", "بنفسجي" to "4A148C")
                     .forEach { (label, hex) -> FilterChip(false, { save(mapOf("color" to hex)) }, { Text(label) }, Modifier.padding(3.dp)) }
             }
             Big("🖼️ تغيير الشعار") { image("logo") }
