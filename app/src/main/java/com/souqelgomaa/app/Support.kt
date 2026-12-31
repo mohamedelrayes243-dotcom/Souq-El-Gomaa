@@ -272,11 +272,24 @@ fun SupportThread(customerId: String, customerName: String, fromSupport: Boolean
         }
     }
 
+    val prefs = c.getSharedPreferences("support_hidden", 0)
+    var hidden by remember(customerId) { mutableStateOf(prefs.getStringSet(customerId, emptySet()).orEmpty()) }
+    var clear by remember { mutableStateOf(false) }
+    if (clear) androidx.compose.material3.AlertDialog(onDismissRequest = { clear = false }, title = { Text("تمسح المحادثة كلها؟") },
+        confirmButton = { TextButton({
+            clear = false
+            // بتختفي من الجهاز فوراً، وبتتمسح من السيرفر لو الصلاحيات تسمح
+            hidden = hidden + list.map { it.id }
+            prefs.edit().putStringSet(customerId, hidden).apply()
+            list.forEach { it.reference.delete() }
+        }) { Text("مسح") } },
+        dismissButton = { TextButton({ clear = false }) { Text("إلغاء") } })
     Column(modifier.fillMaxWidth()) {
+        if (list.any { it.id !in hidden }) TextButton({ clear = true }) { Text("🗑️ مسح المحادثة") }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = state, contentPadding = PaddingValues(10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (list.isEmpty()) item { Text(if (fromSupport) "مفيش رسائل لسه" else "أهلاً بيك 👋 اكتب رسالتك أو ابعت صورة أو تسجيل") }
-            items(list, key = { it.id }) { m ->
+            items(list.filter { it.id !in hidden }, key = { it.id }) { m ->
                 Row(verticalAlignment = Alignment.Bottom) {
                     if (!fromSupport && m.text("from") == "support") RoundIcon("headset", 30.dp)
                     Box(Modifier.weight(1f)) { Bubble(customerId, m, (m.text("from") == "support") == fromSupport) }
