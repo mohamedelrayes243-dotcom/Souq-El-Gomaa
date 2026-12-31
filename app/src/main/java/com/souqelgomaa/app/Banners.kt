@@ -1,5 +1,12 @@
 package com.souqelgomaa.app
 
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -56,18 +63,49 @@ fun OfferStrip(go: (String) -> Unit) {
     }
 }
 
+// صفحة البنر: صورة عرضية فوق وتحتها منتجات البنر ده بس
 @Composable
 fun OfferPage(n: String, open: (String) -> Unit) {
     val d = bannersDoc(db)
-    ProductList(Store.products.filter { it.extra["offerPage"] == n }, open, header = {
-        Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            val head = d?.text("header$n").orEmpty().ifEmpty { d?.text("image$n").orEmpty() }
-            if (head.isNotEmpty()) AsyncImage(head, null, Modifier.fillMaxWidth().height(160.dp).clip(RoundedCornerShape(18.dp)),
+    val products = Store.products.filter { it.extra["offerPage"] == n }
+    val head = listOf(d?.text("header$n").orEmpty(), d?.text("image$n").orEmpty())
+        .firstOrNull { it.isNotEmpty() && !it.startsWith("data:") }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (head != null) item {
+            AsyncImage(head, d?.text("title$n"), Modifier.fillMaxWidth().aspectRatio(2.45f).clip(RoundedCornerShape(20.dp)),
                 contentScale = ContentScale.Crop)
-            Text(d?.text("title$n").orEmpty(), fontSize = 22.sp)
         }
-    })
+        item { Text("المنتجات ←", fontSize = 22.sp, fontWeight = FontWeight.Bold) }
+        if (products.isEmpty()) item { Text("لسه مفيش منتجات في العرض ده") }
+        items(products.chunked(2)) { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { OfferCard(it, open, Modifier.weight(1f)) }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
 }
+
+// كارت عرضي: الكلام يمين والصورة شمال
+@Composable
+private fun OfferCard(p: Product, open: (String) -> Unit, modifier: Modifier) =
+    Card(modifier.pressScale().clickable { open(p.id) }, shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(3.dp)) {
+        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                ProductBadges(p)
+                Text(p.name, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (p.sale < p.price) Text("${p.price} ج.م", fontSize = 10.sp, color = Color.Gray, textDecoration = TextDecoration.LineThrough)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    CartButton(p)
+                    Text("${p.sale} ج.م", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Green, maxLines = 1)
+                }
+            }
+            ProductImage(p.image, p.name, Modifier.size(70.dp).clip(RoundedCornerShape(12.dp)))
+        }
+    }
 
 @Composable
 fun BannersAdmin(auth: com.google.firebase.auth.FirebaseAuth, store: FirebaseFirestore, products: List<DocumentSnapshot>) {
