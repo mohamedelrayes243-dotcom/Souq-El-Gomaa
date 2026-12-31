@@ -250,6 +250,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(statusBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
+        coil.Coil.setImageLoader(coil.ImageLoader.Builder(applicationContext).components {
+            if (android.os.Build.VERSION.SDK_INT >= 28) add(coil.decode.ImageDecoderDecoder.Factory()) else add(coil.decode.GifDecoder.Factory())
+        }.build())
         if (showLastCrash(this)) return
         initFirebase(this)
         val saved = getSharedPreferences("login", Context.MODE_PRIVATE)
@@ -536,7 +539,10 @@ fun Header(back: (() -> Unit)?, go: (String) -> Unit, route: String) {
 @Composable
 fun Home(open: (String) -> Unit, go: (String) -> Unit) =
     androidx.compose.animation.Crossfade(Store.loaded, animationSpec = androidx.compose.animation.core.tween(500), label = "handoff") {
-        if (it) HomeContent(open, go) else SkeletonHome()
+        if (it) androidx.compose.foundation.layout.Column {
+            androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { HomeContent(open, go) }
+            AdTicker()
+        } else SkeletonHome()
     }
 
 @Composable
