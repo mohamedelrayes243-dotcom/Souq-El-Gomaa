@@ -68,13 +68,13 @@ fun TopBar(back: (() -> Unit)?, go: (String) -> Unit, route: String, counts: Map
                     fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("🛍️ سوق الجمعة", color = Green, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            Text("– Souq El Gomaa –", fontSize = 10.sp, maxLines = 1)
+            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.souq_logo), Config.name,
+                Modifier.fillMaxWidth().height(48.dp), contentScale = ContentScale.Fit)
         }
         ThemeButton()
         listOf("messages" to Icons.Filled.Email, "notifications" to Icons.Filled.Notifications).forEach { (r, icon) ->
             val n = counts[r] ?: 0
-            IconButton({ go(r) }) {
+            IconButton({ go(r) }, Modifier.padding(2.dp).size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.background)) {
                 BadgedBox(badge = { if (n > 0) Badge(containerColor = Color(0xFFD32F2F), contentColor = Color.White) { Text("$n") } }) {
                     Icon(icon, r, tint = MaterialTheme.colorScheme.onSurface)
                 }
@@ -91,7 +91,7 @@ fun TopBar(back: (() -> Unit)?, go: (String) -> Unit, route: String, counts: Map
 
 @Composable
 fun SunButton(text: String, onClick: () -> Unit) = Button(onClick, shape = RoundedCornerShape(14.dp),
-    colors = ButtonDefaults.buttonColors(containerColor = Sun, contentColor = Color(0xFF0B3D2E))) {
+    colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Color.White)) {
     Text(text, fontWeight = FontWeight.Bold)
 }
 
@@ -177,10 +177,7 @@ fun DealCard(p: Product, open: (String) -> Unit, modifier: Modifier = Modifier.w
                     Text(if (offer) "${p.price} ج.م" else " ", fontSize = 10.sp, color = Color.Gray, maxLines = 1,
                         textDecoration = TextDecoration.LineThrough)
                 }
-                Button({ addToCart(p) }, Modifier.size(32.dp), shape = RoundedCornerShape(8.dp), contentPadding = PaddingValues(0.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Sun, contentColor = Color(0xFF0B3D2E))) {
-                    Icon(Icons.Filled.ShoppingCart, "أضف للسلة", Modifier.size(18.dp))
-                }
+                CartButton(p)
             }
         }
     }
