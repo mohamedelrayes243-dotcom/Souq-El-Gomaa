@@ -54,11 +54,7 @@ fun OfferStrip(go: (String) -> Unit) {
         shown.forEach { n ->
             val image = d.text("image$n").takeUnless { it.startsWith("data:") }.orEmpty()
                 .ifEmpty { Store.products.firstOrNull { it.extra["offerPage"] == "$n" }?.image.orEmpty() }
-            val tilt = if (d.text("three$n") == "1") {
-                val angle by rememberInfiniteTransition(label = "3d").animateFloat(-14f, 14f,
-                    infiniteRepeatable(tween(2200, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "angle")
-                Modifier.graphicsLayer { rotationY = angle; cameraDistance = 10f * density }
-            } else Modifier
+            val tilt = if (d.text("three$n") == "1") Modifier.motion3d(n) else Modifier
             Card(Modifier.width(220.dp).height(320.dp).then(tilt), shape = RoundedCornerShape(18.dp)) {
                 Box(Modifier.fillMaxSize()) {
                     if (image.isNotEmpty()) AsyncImage(image, d.text("title$n"), Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
