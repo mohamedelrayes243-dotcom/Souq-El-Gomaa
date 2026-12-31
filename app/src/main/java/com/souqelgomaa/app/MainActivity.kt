@@ -348,10 +348,16 @@ fun App() {
                     val vector = mapOf("home" to Icons.Filled.Home, "food" to Icons.Filled.List, "all" to Icons.Filled.Menu, "favs" to Icons.Filled.FavoriteBorder,
                         "cart" to Icons.Filled.ShoppingCart, "settings" to Icons.Filled.Person, "orders" to Icons.Filled.DateRange)[r]
                     val count = if (r == "cart") Store.cart.size else if (r == "favs") Store.favs.size else panelCount(r)
-                    NavigationBarItem(colors = NavigationBarItemDefaults.colors(indicatorColor = Green, selectedIconColor = Color.White), selected = route == r, onClick = { Haptic.tap(); go(r) }, label = { Text(label, fontSize = 10.sp, maxLines = 1) },
-                        icon = { BadgedBox(modifier = Modifier.countBounce(count, route == r), badge = { if (count > 0) Badge { Text("$count") } }) {
-                            if (vector != null && custom.isBlank()) Icon(vector, label) else Text(custom.ifBlank { baseIcon }, fontSize = 22.sp)
-                        } })
+                    val on = route == r
+                    val ink = if (on) Color.White else MaterialTheme.colorScheme.onSurface
+                    Column(Modifier.weight(1f).padding(horizontal = 3.dp).clip(RoundedCornerShape(18.dp))
+                        .background(if (on) Green else Color.Transparent).clickable { Haptic.tap(); go(r) }.padding(vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        BadgedBox(modifier = Modifier.countBounce(count, on), badge = { if (count > 0) Badge { Text("$count") } }) {
+                            if (vector != null && custom.isBlank()) Icon(vector, label, tint = ink) else Text(custom.ifBlank { baseIcon }, fontSize = 22.sp)
+                        }
+                        Text(label, color = ink, fontSize = 10.sp, maxLines = 1, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }
@@ -463,7 +469,7 @@ fun App() {
 
 @Composable
 fun Big(text: String, onClick: () -> Unit) =
-    Button({ Haptic.tap(); onClick() }, Modifier.fillMaxWidth().padding(6.dp), shape = RoundedCornerShape(12.dp)) { Text(text) }
+    Button({ Haptic.tap(); onClick() }, Modifier.fillMaxWidth().padding(6.dp), shape = RoundedCornerShape(50)) { Text(text) }
 
 @Composable
 fun Header(back: (() -> Unit)?, go: (String) -> Unit, route: String) {
@@ -565,7 +571,7 @@ fun Inbox(collection: String, openPanel: (() -> Unit)? = null) {
         YellowButton("تحديث") { reload++ }
     } else Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Button({ fresh = emptySet() }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFD600), contentColor = Color(0xFF10233F))) {
+            colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Color.White)) {
             Text("✓ تحديد الكل كمقروء", fontWeight = FontWeight.Bold)
         }
         SheetPicker("التصنيف", listOf("طلبات", "عروض", "أخرى"), filter) { filter = it }
@@ -805,9 +811,10 @@ fun Account(guest: () -> Unit, orders: () -> Unit) {
     var show by remember { mutableStateOf(false) }
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (user == null) {
-            Column(Modifier.fillMaxWidth().background(Color(0xFF0B5D3B)).padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("أهلاً بك في ${Config.name}", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                Text(Config.t("loginSub", "سجّل دخولك للاستمتاع بأفضل العروض والخصومات"), color = Color.White, fontSize = 13.sp)
+            Column(Modifier.fillMaxWidth().background(Color.White).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.souq_logo), Config.name,
+                    Modifier.fillMaxWidth().height(110.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+                Text(Config.t("loginSub", "سجّل دخولك للاستمتاع بأفضل العروض والخصومات"), color = Green, fontSize = 13.sp)
             }
             Card(Modifier.fillMaxWidth().padding(horizontal = 14.dp), shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(4.dp)) {
