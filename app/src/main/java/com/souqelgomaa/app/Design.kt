@@ -61,7 +61,7 @@ object Config {
             hidden = list("hidden")
             val saved = list("order2").filter { it in SECTIONS }
             order = saved + SECTIONS.filter { it !in saved }
-            d.getString("color")?.toLongOrNull(16)?.let { Green = Color(0xFF000000 or it) }
+            d.getString("color")?.let { if (it.equals("006B4F", true)) "0F4D36" else it }?.toLongOrNull(16)?.let { Green = Color(0xFF000000 or it) }
         }
     }
 }
@@ -85,8 +85,7 @@ fun SouqSections(open: (String) -> Unit, go: (String) -> Unit) {
                 "offers" -> TodayOffers(open, go)
                 "promos" -> PromoCards(go)
                 "banner2" -> LowerBanner { go("all") }
-                "offersbanner" -> coil.compose.AsyncImage(Images.offers, "عروض اليوم", Modifier.fillMaxWidth().padding(8.dp)
-                    .aspectRatio(734f / 207f).clickable { go("list/offers") }, contentScale = ContentScale.Fit)
+                "offersbanner" -> OffersBanner { go("list/offers") }
                 "tall1" -> TallBanners(go)
                 "food" -> Food { go("food") }
             }
@@ -174,7 +173,10 @@ private fun HomeCard(p: Product, open: (String) -> Unit, modifier: Modifier) =
     androidx.compose.material3.Card(modifier.pressScale().clickable { open(p.id) }, shape = RoundedCornerShape(16.dp),
         colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(8.dp)) {
-            ProductImage(p.image, p.name, Modifier.fillMaxWidth().aspectRatio(1f).background(Color.White), contentScale = ContentScale.Fit)
+            androidx.compose.foundation.layout.Box {
+                ProductImage(p.image, p.name, Modifier.fillMaxWidth().aspectRatio(1f).background(Color.White), contentScale = ContentScale.Fit)
+                ProductBadges(p, Modifier.align(androidx.compose.ui.Alignment.TopStart))
+            }
             Text(p.name, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
             androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Text("${p.sale} ج.م", Modifier.weight(1f), fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
