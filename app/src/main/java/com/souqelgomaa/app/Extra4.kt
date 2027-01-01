@@ -78,19 +78,19 @@ fun AdTiles(open: (String) -> Unit, go: (String) -> Unit) {
             val ad = ads.firstOrNull {
                 it.getString("slot") == slot && (it.getTimestamp("endAt")?.toDate()?.time ?: Long.MAX_VALUE) > now
             }
-            Card(Modifier.weight(1f).height(150.dp).clickable {
+            Card(Modifier.weight(1f).height(112.dp).clickable {
                 val product = ad?.text("productId").orEmpty()
                 if (product.isNotEmpty()) open(product) else go(route)
             }, shape = RoundedCornerShape(18.dp),
                 elevation = CardDefaults.cardElevation(3.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-              Column(Modifier.fillMaxSize().padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                val picture = ad?.text("image") ?: Config.texts["tileImage:ad_$slot"].orEmpty()
-                Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(14.dp)), Alignment.Center) {
-                    if (picture.isNotEmpty()) AsyncImage(picture, label, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    else Text(if (slot == "food") "🍔" else if (slot == "market") "🛒" else "🏬", fontSize = 46.sp)
-                }
-                Text(Config.texts["tileLabel:$slot"].orEmpty().ifEmpty { label }, color = Green, fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold, maxLines = 1)
+              Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
+                val picture = ad?.text("image")?.takeIf { it.isNotEmpty() }
+                    ?: Config.texts["tileImage:ad_$slot"].orEmpty().ifEmpty { asset(slot) }
+                AsyncImage(picture, label, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(Color.Transparent, Color.Transparent, Color.Black.copy(alpha = 0.75f)))))
+                Text(Config.texts["tileLabel:$slot"].orEmpty().ifEmpty { label }, Modifier.padding(8.dp), color = Color.White, fontSize = 15.sp,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
               }
             }
         }
