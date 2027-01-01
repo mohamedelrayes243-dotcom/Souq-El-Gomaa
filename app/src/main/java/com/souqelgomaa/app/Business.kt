@@ -60,6 +60,23 @@ fun StoreOrders(uid: String) {
                 .filter { it["merchantId"] == uid }.joinToString(" ") { "${it["name"]}" })
     }
     if (shown.isEmpty()) Text("مفيش أوردرات هنا", Modifier.padding(16.dp))
+    var picked by remember { mutableStateOf(setOf<String>()) }
+    val waiting = shown.filter { it.text("status") == "pending" || it.text("status") == "confirmed" }
+    val chosen = waiting.filter { it.id in picked }
+    if (waiting.isNotEmpty()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Checkbox(chosen.size == waiting.size, { on -> picked = if (on) waiting.map { it.id }.toSet() else emptySet() })
+            Text("تحديد الكل", Modifier.weight(1f))
+            TextButton(enabled = chosen.isNotEmpty(), onClick = {
+                chosen.forEach { o -> merchantStep(o, uid, false) { c.toast(it) } }
+                picked = emptySet()
+            }) { Text("📥 قبول المحدد (${chosen.size})") }
+        }
+        Big("📥 قبول الكل (${waiting.size})") {
+            waiting.forEach { o -> merchantStep(o, uid, false) { c.toast(it) } }
+            picked = emptySet()
+        }
+    }
     shown.forEach { o ->
       key(o.id) {
         Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
@@ -70,6 +87,11 @@ fun StoreOrders(uid: String) {
                     .filter { it["merchantId"] == uid }.forEach { Text("• ${it["name"]} × ${it["qty"]}") }
                 val status = o.text("status")
                 val iAmReady = uid in (o.get("readyBy") as? List<*>).orEmpty()
+                if (status == "pending" || status == "confirmed")
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Checkbox(o.id in picked, { on -> picked = if (on) picked + o.id else picked - o.id })
+                        Text("تحديد")
+                    }
                 if (status == "pending" || status == "confirmed")
                     Big("📥 قبول الأوردر") { merchantStep(o, uid, false) { c.toast(it) } }
                 else if (status == "preparing" && !iAmReady)
