@@ -34,7 +34,7 @@ val Navy = Color(0xFF14213F)
 val NavyDeep = Color(0xFF0B1530)
 val Peach = Color(0xFFFDEFE7)
 
-fun asset(name: String) = "file:///android_asset/home/$name.jpg"
+fun asset(name: String) = "file:///android_asset/Home/$name.jpg"
 
 // الهيدر الكحلي بتاع الصفحة الرئيسية
 @Composable
@@ -74,8 +74,11 @@ fun HomeHeader(go: (String) -> Unit, counts: Map<String, Int>) {
                     }
                 }
             Column(Modifier.clickable { go("settings") }.padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Filled.Person, null, tint = Color.White)
-                Text("حسابي", color = Color.White, fontSize = 11.sp)
+                Box(Modifier.size(40.dp).shadow(4.dp, CircleShape).background(Brand, CircleShape)
+                    .border(2.dp, Color.White, CircleShape), Alignment.Center) {
+                    Icon(Icons.Filled.Person, "حسابي", Modifier.size(28.dp), tint = Color.White)
+                }
+                Text("حسابي", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
         }
         if (Config.shows("search")) TextField(headerQuery, { headerQuery = it },
