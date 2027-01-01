@@ -225,6 +225,8 @@ fun AdminScreen() {
     LaunchedEffect(orders.size) { if (orders.isNotEmpty()) savePopular(orders) }
     val customers = data["customers"].orEmpty()
     val requests = data["requests"].orEmpty().filter { it.text("status") == "pending" }
+    var picked by remember { mutableStateOf(setOf<String>()) }
+    val bulkScope = rememberCoroutineScope()
     var tab by remember { mutableStateOf(0) }
     var title by remember { mutableStateOf("") }
     var body by remember { mutableStateOf("") }
@@ -451,8 +453,15 @@ fun AdminScreen() {
                 4 -> item {
                     var message by remember { mutableStateOf(false) }
                     var one by remember { mutableStateOf("") }
+                    var audience by remember { mutableStateOf(0) }
+                    val labels = listOf("العملاء", "التجار", "المناديب", "الجميع")
                     Row(Modifier.horizontalScroll(rememberScrollState())) {
-                        FilterChip(one.isEmpty(), { one = "" }, { Text("👥 الجميع") }, Modifier.padding(3.dp))
+                        labels.forEachIndexed { n, label ->
+                            FilterChip(audience == n, { audience = n; one = "" }, { Text(label) }, Modifier.padding(3.dp))
+                        }
+                    }
+                    if (audience == 0) Row(Modifier.horizontalScroll(rememberScrollState())) {
+                        FilterChip(one.isEmpty(), { one = "" }, { Text("👥 كل العملاء") }, Modifier.padding(3.dp))
                         customers.forEach { u ->
                             FilterChip(one == u.id, { one = u.id }, { Text(u.text("name").ifEmpty { u.text("email") }) }, Modifier.padding(3.dp))
                         }
@@ -463,21 +472,56 @@ fun AdminScreen() {
                     }
                     Field(title, "العنوان") { title = it }
                     Field(body, "نص الإشعار") { body = it }
-                    Big(if (one.isEmpty()) "إرسال لكل العملاء" else "إرسال للعميل المختار") {
+                    Big(if (one.isEmpty()) "إرسال إلى ${labels[audience]}" else "إرسال للعميل المختار") {
                         if (title.isNotBlank() && body.isNotBlank()) {
-                            customers.filter { one.isEmpty() || it.id == one }.forEach {
+                            val clients = customers.map { it.id }.filter { one.isEmpty() || it == one }
+                            val merchants = data["staff"].orEmpty().filter { it.text("role") == "merchant" }.map { it.id }
+                            val couriers = data["couriers"].orEmpty().map { it.id }
+                            val ids = when (audience) {
+                                0 -> clients; 1 -> merchants; 2 -> couriers
+                                else -> clients + merchants + couriers
+                            }.distinct()
+                            ids.forEach {
                                 db.collection(if (message) "messages" else "notifications").add(mapOf(
-                                    "userId" to it.id, "title" to title, "body" to body, "read" to false, "from" to "admin",
+                                    "userId" to it, "title" to title, "body" to body, "read" to false, "from" to "admin",
                                     "date" to java.text.DateFormat.getDateTimeInstance().format(Date()),
                                     "createdAt" to FieldValue.serverTimestamp())).addOnFailureListener(::fail)
                             }
-                            c.toast("اتبعت"); title = ""; body = ""
+                            if (ids.isEmpty()) c.toast("مفيش مستلمين")
+                            else { c.toast("اتبعت لـ ${ids.size}"); title = ""; body = "" }
                         }
                     }
                 }
                 5 -> item { AddProduct(auth, db) }
-                6 -> items(requests.filter { matches(adminQ, it.text("merchantName")) }, key = { it.id }) { r ->
-                    if (r.text("type") == "homeoffer") HomeOfferRequest(r, auth, db) else Request(r, auth, db) }
+                6 -> {
+                    val shownRequests = requests.filter { matches(adminQ, it.text("merchantName")) }
+                    // العروض الخاصة محتاجة مبلغ وعمولة لكل طلب، فمش داخلة في الموافقة الجماعية
+                    val bulk = shownRequests.filter { it.text("type") != "homeoffer" }
+                    val chosen = bulk.filter { it.id in picked }
+                    if (bulk.isNotEmpty()) item {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(chosen.size == bulk.size, { on -> picked = if (on) bulk.map { it.id }.toSet() else emptySet() })
+                            Text("تحديد الكل", Modifier.weight(1f))
+                            TextButton(enabled = chosen.isNotEmpty(), onClick = {
+                                chosen.forEach { r -> approveRequest(r, auth, db, bulkScope) { e -> if (e != null) fail(e) } }
+                                picked = emptySet()
+                            }) { Text("✔ موافقة على المحدد (${chosen.size})") }
+                        }
+                        Big("✔ الموافقة على الكل (${bulk.size})") {
+                            bulk.forEach { r -> approveRequest(r, auth, db, bulkScope) { e -> if (e != null) fail(e) } }
+                            picked = emptySet()
+                        }
+                    }
+                    items(shownRequests, key = { it.id }) { r ->
+                        if (r.text("type") == "homeoffer") HomeOfferRequest(r, auth, db) else Column {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(r.id in picked, { on -> picked = if (on) picked + r.id else picked - r.id })
+                                Text("تحديد")
+                            }
+                            Request(r, auth, db)
+                        }
+                    }
+                }
                 15 -> item { AccountingAdmin(db) }
                 7 -> item { SouqCategories(auth, db) }
                 14 -> item { Column { AdminRestaurants(auth, db) } }
@@ -595,17 +639,12 @@ private fun Toggle(d: DocumentSnapshot, label: String, fail: (Exception) -> Unit
     })
 }
 
-@Composable
-private fun Request(r: DocumentSnapshot, auth: FirebaseAuth, db: FirebaseFirestore) {
-    val c = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var busy by remember { mutableStateOf(false) }
+private fun decideRequest(r: DocumentSnapshot, ok: Boolean, url: String, db: FirebaseFirestore, done: (Exception?) -> Unit) {
     val d = r.get("data") as? Map<*, *> ?: emptyMap<Any, Any>()
     val type = r.text("type")
-    fun failed(e: Exception) { busy = false; c.toast("تعذر التنفيذ: ${e.message}") }
-    fun commit(ok: Boolean, url: String) {
         db.runTransaction { tx ->
-            if (tx.get(r.reference).getString("status") == "pending") {
+            val pending = tx.get(r.reference).getString("status") == "pending"
+            if (pending) {
                 val products = db.collection("products")
                 if (ok && type == "add") tx.set(products.document(), mapOf("name" to d["name"], "price" to d["price"],
                     "stock" to d["stock"], "categoryId" to d["categoryId"], "categoryName" to d["categoryName"],
@@ -621,29 +660,48 @@ private fun Request(r: DocumentSnapshot, auth: FirebaseAuth, db: FirebaseFiresto
                 tx.update(r.reference, mapOf("status" to if (ok) "approved" else "rejected",
                     "decidedAt" to FieldValue.serverTimestamp(), "data.imageData" to ""))
             }
-            true
-        }.addOnSuccessListener {
-            if (r.text("merchantId").isNotEmpty()) db.collection("notifications").add(mapOf(
+            pending
+        }.addOnSuccessListener { changed ->
+            if (changed && r.text("merchantId").isNotEmpty()) db.collection("notifications").add(mapOf(
                 "userId" to r.text("merchantId"), "title" to if (ok) "تمت الموافقة" else "تم الرفض",
                 "body" to r.text("productName"), "read" to false, "from" to "admin",
                 "date" to java.text.DateFormat.getDateTimeInstance().format(Date()),
                 "createdAt" to FieldValue.serverTimestamp()))
-        }.addOnFailureListener { failed(it) }
+        }.addOnSuccessListener { done(null) }.addOnFailureListener { done(it) }
+}
+
+private fun approveRequest(r: DocumentSnapshot, auth: FirebaseAuth, db: FirebaseFirestore,
+                           scope: kotlinx.coroutines.CoroutineScope, done: (Exception?) -> Unit) {
+    val d = r.get("data") as? Map<*, *> ?: emptyMap<Any, Any>()
+    val img = d["imageData"]?.toString().orEmpty()
+    if (r.text("type") != "add" || img.isEmpty()) return decideRequest(r, true, d["image"]?.toString().orEmpty(), db, done)
+    auth.currentUser!!.getIdToken(false).addOnSuccessListener { t ->
+        scope.launch {
+            try {
+                val url = withContext(Dispatchers.IO) {
+                    upload(android.util.Base64.decode(img.substringAfter(","), android.util.Base64.DEFAULT), "image/jpeg", t.token!!)
+                }
+                decideRequest(r, true, url, db, done)
+            } catch (e: Exception) { done(e) }
+        }
+    }.addOnFailureListener { done(it) }
+}
+
+@Composable
+private fun Request(r: DocumentSnapshot, auth: FirebaseAuth, db: FirebaseFirestore) {
+    val c = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    val d = r.get("data") as? Map<*, *> ?: emptyMap<Any, Any>()
+    val type = r.text("type")
+    fun failed(e: Exception) { busy = false; c.toast("تعذر التنفيذ: ${e.message}") }
+    fun reject() {
+        busy = true
+        decideRequest(r, false, "", db) { e -> if (e != null) failed(e) }
     }
     fun approve() {
         busy = true
-        val img = d["imageData"]?.toString().orEmpty()
-        if (type != "add" || img.isEmpty()) return commit(true, d["image"]?.toString().orEmpty())
-        auth.currentUser!!.getIdToken(false).addOnSuccessListener { t ->
-            scope.launch {
-                try {
-                    val url = withContext(Dispatchers.IO) {
-                        upload(android.util.Base64.decode(img.substringAfter(","), android.util.Base64.DEFAULT), "image/jpeg", t.token!!)
-                    }
-                    commit(true, url)
-                } catch (e: Exception) { failed(e) }
-            }
-        }.addOnFailureListener { failed(it) }
+        approveRequest(r, auth, db, scope) { e -> if (e != null) failed(e) }
     }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
@@ -660,7 +718,7 @@ private fun Request(r: DocumentSnapshot, auth: FirebaseAuth, db: FirebaseFiresto
             Row {
                 Button({ approve() }, Modifier.weight(1f).padding(4.dp), enabled = !busy,
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32))) { Text("✔ موافقة") }
-                Button({ commit(false, "") }, Modifier.weight(1f).padding(4.dp), enabled = !busy,
+                Button({ reject() }, Modifier.weight(1f).padding(4.dp), enabled = !busy,
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F))) { Text("✖ رفض") }
             }
         }
