@@ -79,6 +79,7 @@ val Gold = Color(0xFFD4A62A)
 const val WEB_CLIENT_ID = "541725943499-5srdv2hqg8kp6eo040ra1raa3tuvqc5j.apps.googleusercontent.com"
 var dark by mutableStateOf(false)
 var sheet by mutableStateOf<String?>(null)
+var openCheckout by mutableStateOf(false)
 fun addToCart(p: Product) {
     // منتج له أحجام: العميل يختار الحجم الأول
     if ((p.sizes.isNotEmpty() && "#" !in p.id) || (needsOptions(p) && "@" !in p.id)) { sheet = "product:${p.id}"; return }
@@ -339,6 +340,13 @@ fun App() {
         else if (r in listOf("cart", "favs", "orders", "notifications", "messages", "admin")) sheet = r
         else if (r == "home") { nav.popBackStack("home", false) }
         else nav.navigate(r) { launchSingleTop = true }
+    }
+    LaunchedEffect(openCheckout) {
+        if (openCheckout) {
+            openCheckout = false
+            sheet = null
+            nav.navigate(if (auth.currentUser == null) "me" else "checkout") { launchSingleTop = true }
+        }
     }
     LaunchedEffect(supportPanelRequest, isSupport, userRole) {
         if (supportPanelRequest && (isSupport || userRole == "admin")) {
@@ -727,8 +735,9 @@ fun Details(p: Product) {
     OutlinedButton({ val o = withOptions(chosen, p, color, cloth); val key = listOf(color, cloth).filter { it.isNotEmpty() }.joinToString(" / ")
             val left = variantLeft(p, key)
             if (o == null) c.toast("اختار اللون والمقاس")
-            else if (left != null && (Store.cart[o.id] ?: 0) >= left) c.toast(if (left == 0) "الاختيار ده خلصان" else "المتاح $left بس")
-            else addToCart(o) }, Modifier.fillMaxWidth(), shape = shape) { Text("⚡ شراء الآن") }
+            else if ((Store.cart[o.id] ?: 0) > 0) openCheckout = true
+            else if (left != null && left <= 0) c.toast("الاختيار ده خلصان")
+            else { addToCart(o); openCheckout = true } }, Modifier.fillMaxWidth(), shape = shape) { Text("⚡ شراء الآن") }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton({ Store.fav(p.id) }, Modifier.weight(1f), shape = shape) {
             Text(if (p.id in Store.favs) "❤ في المفضلة" else "♡ المفضلة")
