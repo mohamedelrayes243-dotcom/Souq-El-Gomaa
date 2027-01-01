@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.google.firebase.firestore.DocumentSnapshot
 
-private val SECTIONS = listOf("ship", "tiles", "banner", "cats", "offerstrip", "products", "offers", "promos", "ads",
+private val SECTIONS = listOf("ship", "tiles", "banner", "cats", "products", "offerstrip", "offers", "promos", "ads",
     "offersbanner", "food", "banner2", "tall1")
 
 // إعدادات المتجر: بتتغير من لوحة المدير وتظهر فورًا من غير تحديث التطبيق
@@ -62,7 +62,7 @@ object Config {
             hidden = list("hidden")
             val saved = list("order3").filter { it in SECTIONS }
             order = saved + SECTIONS.filter { it !in saved }
-            d.getString("color")?.let { if (it.equals("006B4F", true)) "0F4D36" else it }?.toLongOrNull(16)?.let { Green = Color(0xFF000000 or it) }
+            d.getString("color")?.let { it.uppercase() }?.takeIf { it !in listOf("0F4D36", "006B4F") }?.toLongOrNull(16)?.let { Green = Color(0xFF000000 or it) }
         }
     }
 }
@@ -75,15 +75,14 @@ fun SouqSections(open: (String) -> Unit, go: (String) -> Unit) {
             when (key) {
                 "ship" -> {
                     val over = Config.texts["freeShipOver"].orEmpty()
-                    if (over.isNotBlank()) Text("🚚  شحن مجاني للطلبات من $over ج.م",
-                        Modifier.fillMaxWidth().padding(8.dp).border(1.dp, Green, RoundedCornerShape(14.dp))
-                            .background(Green.copy(alpha = 0.1f), RoundedCornerShape(14.dp)).padding(12.dp),
-                        color = Green, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    if (over.isNotBlank()) Text("🚚  شحن مجاني للطلبات أكثر من $over ج.م",
+                        Modifier.fillMaxWidth().padding(8.dp).background(Peach, RoundedCornerShape(14.dp)).padding(14.dp),
+                        color = Color(0xFF9A3412), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
                 "tiles" -> AdTiles(open) { go(it) }
-                "banner" -> HeroBanner(go)
-                "cats" -> CategoryTiles(go)
+                "banner" -> if (Config.slides.isEmpty()) DesignBanner(go) else HeroBanner(go)
+                "cats" -> CircleCategories(go)
                 "offerstrip" -> OfferStrip(go)
                 "products" -> HomeProducts(open, go)
                 "ads" -> HomeAds(open)
@@ -164,13 +163,14 @@ fun Stars(n: Int) = Text(if (n <= 0) "☆☆☆☆☆" else "★".repeat(n.coerc
 @Composable
 private fun HomeProducts(open: (String) -> Unit, go: (String) -> Unit) {
     val list = byDemand(Store.products.filter(::inStore), popularity())
-    SectionTitle(Config.t("products", "المنتجات")) { go("all") }
-    list.chunked(3).forEach { row ->
-        androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-            row.forEach { HomeCard(it, open, Modifier.weight(1f)) }
-            repeat(3 - row.size) { androidx.compose.foundation.layout.Spacer(Modifier.weight(1f)) }
-        }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("● ", color = Green, fontSize = 12.sp)
+        Text(Config.t("products", "المنتجات"), Modifier.weight(1f), fontSize = 20.sp,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onBackground)
+        Text("عرض الكل ←", Modifier.clickable { go("all") }, color = Green, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+    }
+    LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        items(list.take(10), key = { it.id }) { HomeCard(it, open, Modifier.width(165.dp)) }
     }
 }
 @Composable
